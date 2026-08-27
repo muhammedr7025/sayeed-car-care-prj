@@ -44,7 +44,8 @@ export default ts.config(
   {
     // Non-negotiable localisation (PRD §13): Worker Portal UI strings must come
     // from the i18n layer (en/kn/hi), never hardcoded in JSX. CI fails otherwise.
-    files: ["apps/worker/app/**/*.tsx"],
+    // Scoped to every Worker Portal UI file, not just routed pages (WKR-1).
+    files: ["apps/worker/{app,components,lib}/**/*.tsx"],
     rules: {
       "react/jsx-no-literals": [
         "error",
