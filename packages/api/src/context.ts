@@ -25,4 +25,6 @@ export interface Context {
   prisma: PrismaClient | null;
   otp: OtpServices | null;
   repos: Repos | null;
+  /** Server clock (ms since epoch) — injected so time-dependent procedures are testable. */
+  now: () => number;
 }

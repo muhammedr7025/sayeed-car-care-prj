@@ -1,10 +1,17 @@
 import { TRPCError } from "@trpc/server";
-import type { Vehicle, VehicleRepo, ServiceCatalogItem, CatalogRepo } from "@sayyed/types";
+import type {
+  Vehicle,
+  VehicleRepo,
+  ServiceCatalogItem,
+  CatalogRepo,
+  SchedulingRepo,
+} from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
 export interface Repos {
   vehicle: VehicleRepo;
   catalog: CatalogRepo;
+  scheduling: SchedulingRepo;
 }
 
 /** Throws `NOT_IMPLEMENTED` unless the context carries a repos bundle. */
@@ -53,6 +60,38 @@ export function createInMemoryCatalogRepo(seed: ServiceCatalogItem[] = []): Cata
     },
     async getById(id) {
       return items.find((i) => i.id === id) ?? null;
+    },
+  };
+}
+
+export interface InMemorySchedulingSeed {
+  activeZoneIds?: readonly string[];
+  capacityByZone?: Readonly<Record<string, number>>;
+  assignments?: readonly { zoneId: string; startsAt: string; endsAt: string }[];
+}
+
+/** In-memory `SchedulingRepo` for tests and local dev. */
+export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}): SchedulingRepo {
+  const active = new Set(seed.activeZoneIds ?? []);
+  const capacity = seed.capacityByZone ?? {};
+  const assignments = seed.assignments ?? [];
+
+  return {
+    async isZoneActive(zoneId) {
+      return active.has(zoneId);
+    },
+    async zoneCapacity(zoneId) {
+      return capacity[zoneId] ?? 0;
+    },
+    async overlappingAssignments(zoneId, startsAtIso, endsAtIso) {
+      const start = Date.parse(startsAtIso);
+      const end = Date.parse(endsAtIso);
+      return assignments.filter(
+        (a) =>
+          a.zoneId === zoneId &&
+          Date.parse(a.startsAt) < end &&
+          Date.parse(a.endsAt) > start
+      ).length;
     },
   };
 }

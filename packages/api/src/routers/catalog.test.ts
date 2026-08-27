@@ -2,7 +2,12 @@ import { describe, it, expect } from "vitest";
 import type { ServiceCatalogItem } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
-import { createInMemoryCatalogRepo, createInMemoryVehicleRepo } from "../repos";
+import {
+  createInMemoryCatalogRepo,
+  createInMemoryVehicleRepo,
+  createInMemorySchedulingRepo,
+} from "../repos";
+import { makeTestContext } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
@@ -21,12 +26,13 @@ const item = (over: Partial<ServiceCatalogItem> = {}): ServiceCatalogItem => ({
 });
 
 function ctx(seed: ServiceCatalogItem[]): Context {
-  return {
-    principal: null,
-    prisma: null,
-    otp: null,
-    repos: { vehicle: createInMemoryVehicleRepo(), catalog: createInMemoryCatalogRepo(seed) },
-  };
+  return makeTestContext({
+    repos: {
+      vehicle: createInMemoryVehicleRepo(),
+      catalog: createInMemoryCatalogRepo(seed),
+      scheduling: createInMemorySchedulingRepo(),
+    },
+  });
 }
 
 describe("catalog router", () => {
@@ -61,7 +67,7 @@ describe("catalog router", () => {
   });
 
   it("returns NOT_IMPLEMENTED without a repos bundle", async () => {
-    const caller = createCaller({ principal: null, prisma: null, otp: null, repos: null });
+    const caller = createCaller(makeTestContext());
     await expect(caller.catalog.list()).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 });

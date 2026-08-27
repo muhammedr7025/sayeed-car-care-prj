@@ -198,13 +198,15 @@ model Society {
 }
 
 model Zone {
-  id        String   @id @default(cuid())
-  name      String
-  hubId     String
-  hub       Hub      @relation(fields: [hubId], references: [id])
-  active    Boolean  @default(true)
-  geofence  Json
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  name           String
+  hubId          String
+  hub            Hub      @relation(fields: [hubId], references: [id])
+  active         Boolean  @default(true)
+  // Worker slots available per overlapping time window (Admin capacity planning, PRD §11.2).
+  workerCapacity Int      @default(0)
+  geofence       Json
+  createdAt      DateTime @default(now())
 
   societies Society[]
   addresses Address[]

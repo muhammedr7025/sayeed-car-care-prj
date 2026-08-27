@@ -2,23 +2,29 @@ import { describe, it, expect } from "vitest";
 import type { Vehicle } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
-import { createInMemoryVehicleRepo, createInMemoryCatalogRepo } from "../repos";
+import {
+  createInMemoryVehicleRepo,
+  createInMemoryCatalogRepo,
+  createInMemorySchedulingRepo,
+} from "../repos";
+import { makeTestContext } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
 const OWNER = "u_owner";
 
-function ctx(seed: Vehicle[] = [], principal: Context["principal"] = {
-  userId: OWNER,
-  role: "customer",
-  zoneIds: [],
-}): Context {
-  return {
+function ctx(
+  seed: Vehicle[] = [],
+  principal: Context["principal"] = { userId: OWNER, role: "customer", zoneIds: [] }
+): Context {
+  return makeTestContext({
     principal,
-    prisma: null,
-    otp: null,
-    repos: { vehicle: createInMemoryVehicleRepo(seed), catalog: createInMemoryCatalogRepo() },
-  };
+    repos: {
+      vehicle: createInMemoryVehicleRepo(seed),
+      catalog: createInMemoryCatalogRepo(),
+      scheduling: createInMemorySchedulingRepo(),
+    },
+  });
 }
 
 const luxurySuv = {
@@ -105,12 +111,9 @@ describe("vehicle router", () => {
   });
 
   it("returns NOT_IMPLEMENTED when repositories are not configured", async () => {
-    const caller = createCaller({
-      principal: { userId: OWNER, role: "customer", zoneIds: [] },
-      prisma: null,
-      otp: null,
-      repos: null,
-    });
+    const caller = createCaller(
+      makeTestContext({ principal: { userId: OWNER, role: "customer", zoneIds: [] } })
+    );
     await expect(caller.vehicle.list()).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 });

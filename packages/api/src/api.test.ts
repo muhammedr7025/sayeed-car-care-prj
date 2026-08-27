@@ -1,9 +1,9 @@
 import { describe, it, expect } from "vitest";
 import { appRouter, createCallerFactory } from "./index";
-import type { Context } from "./context";
+import { makeTestContext } from "./testing";
 
 const createCaller = createCallerFactory(appRouter);
-const caller = createCaller({ principal: null, prisma: null, otp: null, repos: null } satisfies Context);
+const caller = createCaller(makeTestContext());
 
 const REQUIRED = ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"] as const;
 

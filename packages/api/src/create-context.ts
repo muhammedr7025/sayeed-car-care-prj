@@ -3,6 +3,7 @@ import {
   createPrismaOtpStore,
   createPrismaVehicleRepo,
   createPrismaCatalogRepo,
+  createPrismaSchedulingRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices } from "./context";
 import type { Repos } from "./repos";
@@ -25,6 +26,7 @@ export function createBaseContext(_req?: Request): Context {
   const repos: Repos = {
     vehicle: createPrismaVehicleRepo(prisma),
     catalog: createPrismaCatalogRepo(prisma),
+    scheduling: createPrismaSchedulingRepo(prisma),
   };
-  return { principal: null, prisma, otp, repos };
+  return { principal: null, prisma, otp, repos, now: () => Date.now() };
 }

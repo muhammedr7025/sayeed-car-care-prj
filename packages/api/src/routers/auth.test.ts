@@ -1,17 +1,14 @@
 import { describe, it, expect } from "vitest";
 import { createInMemoryOtpStore, type OtpConfig } from "@sayyed/auth";
 import { appRouter, createCallerFactory } from "../index";
-import type { Context } from "../context";
+import { makeTestContext } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
 function makeCtx(configOverride: OtpConfig = {}) {
   let idN = 0;
   const sent: Array<{ phone: string; code: string }> = [];
-  const context: Context = {
-    principal: null,
-    prisma: null,
-    repos: null,
+  const context = makeTestContext({
     otp: {
       store: createInMemoryOtpStore(),
       now: () => 1_700_000_000_000,
@@ -24,7 +21,7 @@ function makeCtx(configOverride: OtpConfig = {}) {
         ...configOverride,
       },
     },
-  };
+  });
   return { context, sent };
 }
 
@@ -71,7 +68,7 @@ describe("auth router", () => {
   });
 
   it("returns NOT_IMPLEMENTED when OTP services are not configured", async () => {
-    const caller = createCaller({ principal: null, prisma: null, otp: null, repos: null });
+    const caller = createCaller(makeTestContext());
     await expect(caller.auth.requestOtp({ phone: "+919886100000" })).rejects.toMatchObject({
       code: "NOT_IMPLEMENTED",
     });

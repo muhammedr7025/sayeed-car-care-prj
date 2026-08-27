@@ -294,6 +294,9 @@ importers:
       '@sayyed/pricing-engine':
         specifier: workspace:*
         version: link:../pricing-engine
+      '@sayyed/slot-availability':
+        specifier: workspace:*
+        version: link:../slot-availability
       '@sayyed/types':
         specifier: workspace:*
         version: link:../types

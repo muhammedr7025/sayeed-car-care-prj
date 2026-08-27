@@ -6,8 +6,9 @@ describe("createBaseContext", () => {
     const ctx = createBaseContext();
     expect(ctx.principal).toBeNull();
     expect(ctx.prisma).toBeTruthy();
-    expect(typeof ctx.otp?.now()).toBe("number");
+    expect(typeof ctx.now()).toBe("number");
     expect(typeof ctx.otp?.store.get).toBe("function");
     expect(typeof ctx.otp?.sendCode).toBe("function");
+    expect(typeof ctx.repos?.scheduling.zoneCapacity).toBe("function");
   });
 });
