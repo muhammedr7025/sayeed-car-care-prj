@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import "@sayyed/ui/styles.css";
 import "./globals.css";
+import { Providers } from "../lib/providers";
 
 export const metadata = {
   title: "Sayyed Car Care — Customer Portal",
@@ -15,7 +16,9 @@ export const viewport = {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Providers>{children}</Providers>
+      </body>
     </html>
   );
 }
