@@ -19,6 +19,7 @@ const nextConfig = {
     "@sayyed/pricing-engine",
     "@sayyed/slot-availability",
     "@sayyed/booking-engine",
+    "@sayyed/payments",
   ],
 };
 

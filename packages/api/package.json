@@ -7,7 +7,8 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./context": "./src/create-context.ts"
+    "./context": "./src/create-context.ts",
+    "./webhooks/razorpay": "./src/webhooks/razorpay.ts"
   },
   "scripts": {
     "lint": "eslint src",
@@ -19,11 +20,15 @@
     "@sayyed/auth": "workspace:*",
     "@sayyed/booking-engine": "workspace:*",
     "@sayyed/db": "workspace:*",
+    "@sayyed/payments": "workspace:*",
     "@sayyed/pricing-engine": "workspace:*",
     "@sayyed/slot-availability": "workspace:*",
     "@sayyed/types": "workspace:*",
     "@trpc/server": "^11.0.0",
     "superjson": "^2.2.1",
     "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.10.2"
   }
 }

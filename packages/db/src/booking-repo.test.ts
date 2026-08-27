@@ -36,6 +36,7 @@ function mockPrisma() {
         const found = store.get(where.id);
         return found && found.customerId === where.customerId ? found : null;
       }),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => store.get(where.id) ?? null),
       update: vi.fn(async ({ where, data }: { where: { id: string }; data: Partial<PrismaBooking> }) => {
         const next = row({ ...store.get(where.id), ...data, id: where.id });
         store.set(where.id, next);
@@ -95,5 +96,13 @@ describe("createPrismaBookingRepo", () => {
     store.set("bk_1", row({ id: "bk_1" }));
     const updated = await createPrismaBookingRepo(prisma).setStatus("bk_1", "PENDING_PAYMENT");
     expect(updated.status).toBe("PENDING_PAYMENT");
+  });
+
+  it("getById is unscoped (no customerId) and returns null when missing", async () => {
+    const { prisma, store } = mockPrisma();
+    store.set("bk_1", row({ id: "bk_1", customerId: "u1" }));
+    const repo = createPrismaBookingRepo(prisma);
+    expect((await repo.getById("bk_1"))?.customerId).toBe("u1");
+    expect(await repo.getById("nope")).toBeNull();
   });
 });

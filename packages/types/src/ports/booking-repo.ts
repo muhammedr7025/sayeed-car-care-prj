@@ -20,5 +20,8 @@ export interface BookingRepo {
   /** Persists a booking in status `DRAFT`. */
   createDraft(draft: NewBookingDraft): Promise<Booking>;
   getOwned(id: string, customerId: string): Promise<Booking | null>;
+  /** Unscoped lookup — for internal use (payment webhooks) where no customer
+   *  session is available. Never expose this to a customer-facing procedure. */
+  getById(id: string): Promise<Booking | null>;
   setStatus(id: string, status: BookingStatus): Promise<Booking>;
 }

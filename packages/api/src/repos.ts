@@ -11,6 +11,7 @@ import type {
   BookingRepo,
   Booking,
   BookingStatus,
+  ProcessedEventStore,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -20,6 +21,8 @@ export interface Repos {
   scheduling: SchedulingRepo;
   address: AddressRepo;
   booking: BookingRepo;
+  /** Payment-webhook idempotency (PRD §8.4). */
+  processedEvents: ProcessedEventStore;
 }
 
 /** Throws `NOT_IMPLEMENTED` unless the context carries a repos bundle. */
@@ -152,6 +155,9 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
     async getOwned(id, customerId) {
       const found = byId.get(id);
       return found && found.customerId === customerId ? found : null;
+    },
+    async getById(id) {
+      return byId.get(id) ?? null;
     },
     async setStatus(id: string, status: BookingStatus) {
       const found = byId.get(id);

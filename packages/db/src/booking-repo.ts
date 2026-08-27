@@ -45,6 +45,10 @@ export function createPrismaBookingRepo(prisma: PrismaClient): BookingRepo {
       const row = await prisma.booking.findFirst({ where: { id, customerId } });
       return row ? fromRow(row) : null;
     },
+    async getById(id) {
+      const row = await prisma.booking.findUnique({ where: { id } });
+      return row ? fromRow(row) : null;
+    },
     async setStatus(id, status) {
       return fromRow(await prisma.booking.update({ where: { id }, data: { status } }));
     },

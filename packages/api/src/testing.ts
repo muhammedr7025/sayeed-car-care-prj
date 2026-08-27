@@ -1,3 +1,4 @@
+import { createInMemoryProcessedEventStore } from "@sayyed/payments";
 import type { Context } from "./context";
 import {
   type Repos,
@@ -16,6 +17,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     scheduling: createInMemorySchedulingRepo(),
     address: createInMemoryAddressRepo(),
     booking: createInMemoryBookingRepo(),
+    processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };
 }
@@ -27,6 +29,7 @@ export function makeTestContext(overrides: Partial<Context> = {}): Context {
     prisma: null,
     otp: null,
     repos: null,
+    payments: null,
     now: () => 1_700_000_000_000,
     ...overrides,
   };

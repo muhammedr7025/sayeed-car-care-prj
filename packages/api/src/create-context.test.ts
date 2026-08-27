@@ -10,5 +10,7 @@ describe("createBaseContext", () => {
     expect(typeof ctx.otp?.store.get).toBe("function");
     expect(typeof ctx.otp?.sendCode).toBe("function");
     expect(typeof ctx.repos?.scheduling.zoneCapacity).toBe("function");
+    expect(typeof ctx.repos?.booking.getById).toBe("function");
+    expect(typeof ctx.payments?.createOrder).toBe("function");
   });
 });

@@ -6,8 +6,9 @@ import {
   createPrismaSchedulingRepo,
   createPrismaAddressRepo,
   createPrismaBookingRepo,
+  createPrismaProcessedEventStore,
 } from "@sayyed/db";
-import type { Context, OtpServices } from "./context";
+import type { Context, OtpServices, PaymentServices } from "./context";
 import type { Repos } from "./repos";
 
 /**
@@ -31,6 +32,28 @@ export function createBaseContext(_req?: Request): Context {
     scheduling: createPrismaSchedulingRepo(prisma),
     address: createPrismaAddressRepo(prisma),
     booking: createPrismaBookingRepo(prisma),
+    processedEvents: createPrismaProcessedEventStore(prisma),
   };
-  return { principal: null, prisma, otp, repos, now: () => Date.now() };
+  const payments: PaymentServices = {
+    keyId: process.env["RAZORPAY_KEY_ID"] ?? "",
+    async createOrder(payload) {
+      const keyId = process.env["RAZORPAY_KEY_ID"];
+      const keySecret = process.env["RAZORPAY_KEY_SECRET"];
+      if (!keyId || !keySecret) {
+        throw new Error("Razorpay is not configured (RAZORPAY_KEY_ID / RAZORPAY_KEY_SECRET)");
+      }
+      const auth = Buffer.from(`${keyId}:${keySecret}`).toString("base64");
+      const res = await fetch("https://api.razorpay.com/v1/orders", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Basic ${auth}` },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        throw new Error(`Razorpay order creation failed with status ${res.status}`);
+      }
+      const data = (await res.json()) as { id: string };
+      return { id: data.id };
+    },
+  };
+  return { principal: null, prisma, otp, payments, repos, now: () => Date.now() };
 }
