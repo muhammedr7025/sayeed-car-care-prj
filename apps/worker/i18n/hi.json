@@ -52,5 +52,19 @@
   "checkOut.locating": "स्थान खोजा जा रहा है…",
   "checkOut.submit": "चेक आउट करें",
   "checkOut.submitting": "चेक आउट हो रहा है…",
-  "checkOut.success": "चेक आउट हो गया — अगली शिफ्ट में मिलते हैं"
+  "checkOut.success": "चेक आउट हो गया — अगली शिफ्ट में मिलते हैं",
+  "jobs.manage": "प्रबंधित करें",
+  "jobs.close": "बंद करें",
+  "job.startNavigation": "नेविगेशन शुरू करें",
+  "job.startingNavigation": "शुरू हो रहा है…",
+  "job.navigationError": "नेविगेशन शुरू नहीं हो सका। कृपया फिर से प्रयास करें।",
+  "job.markArrived": "पहुंचना दर्ज करें",
+  "job.markingArrived": "दर्ज किया जा रहा है…",
+  "job.arriveError": "पहुंच की पुष्टि नहीं हो सकी। कृपया फिर से प्रयास करें।",
+  "job.startingJob": "शुरू हो रहा है…",
+  "job.startWorkError": "अभी काम शुरू नहीं हो सका।",
+  "job.uploadPhoto": "फ़ोटो अपलोड करें",
+  "job.uploading": "अपलोड हो रहा है…",
+  "job.uploadError": "वह फ़ोटो सहेजी नहीं जा सकी। कृपया फिर से प्रयास करें।",
+  "job.photoCaptured": "कैप्चर हो गया"
 }

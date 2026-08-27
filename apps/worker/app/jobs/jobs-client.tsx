@@ -1,18 +1,29 @@
 "use client";
 
+import { useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Button } from "@sayyed/ui";
 import { useTRPC } from "../../lib/trpc";
 import { getTranslations } from "@/i18n";
+import { JobActions } from "../../components/job/JobActions";
+import { browserGeolocator } from "../../lib/geolocation";
+import { browserHasher } from "../../lib/sha256";
 
 /** Today's job queue (PRD §9.1, §9.2; JOB-1) — every card comes straight
  *  from `job.queue`, already masked; this view never sees a raw phone
- *  number. Calling the customer only ever sends `callProxyToken`. */
+ *  number. Calling the customer only ever sends `callProxyToken`. "Manage"
+ *  opens `JobActions` (JOB-2/JOB-3: navigate, arrive, before-photos, start
+ *  job) for that one job. */
 export function JobsClient() {
   const t = getTranslations();
   const trpc = useTRPC();
   const jobs = useQuery(trpc.job.queue.queryOptions({}));
   const call = useMutation(trpc.job.callCustomer.mutationOptions());
+  const startNavigation = useMutation(trpc.job.startNavigation.mutationOptions());
+  const arrive = useMutation(trpc.job.arrive.mutationOptions());
+  const uploadBeforePhoto = useMutation(trpc.job.uploadBeforePhoto.mutationOptions());
+  const startWork = useMutation(trpc.job.startWork.mutationOptions());
+  const [managingJobId, setManagingJobId] = useState<string | null>(null);
 
   if (jobs.isLoading) {
     return (
@@ -56,6 +67,40 @@ export function JobsClient() {
               >
                 {t("jobs.call")}
               </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => setManagingJobId(managingJobId === jobCard.jobId ? null : jobCard.jobId)}
+              >
+                {managingJobId === jobCard.jobId ? t("jobs.close") : t("jobs.manage")}
+              </Button>
+
+              {managingJobId === jobCard.jobId ? (
+                <JobActions
+                  status={jobCard.status}
+                  geolocator={browserGeolocator}
+                  hasher={browserHasher}
+                  api={{
+                    startNavigation: async () => {
+                      const result = await startNavigation.mutateAsync({ jobId: jobCard.jobId });
+                      return { status: result.status };
+                    },
+                    arrive: async (geo) => {
+                      const result = await arrive.mutateAsync({ jobId: jobCard.jobId, geo });
+                      return { status: result.status };
+                    },
+                    uploadBeforePhoto: (args) =>
+                      uploadBeforePhoto.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    startWork: async () => {
+                      const result = await startWork.mutateAsync({ jobId: jobCard.jobId });
+                      return { status: result.status };
+                    },
+                  }}
+                  onStatusChanged={() => {
+                    void jobs.refetch();
+                  }}
+                />
+              ) : null}
             </li>
           ))}
         </ul>

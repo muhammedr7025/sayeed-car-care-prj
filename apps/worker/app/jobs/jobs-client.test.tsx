@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
@@ -6,6 +6,14 @@ import type { AppRouter } from "@sayyed/api";
 import type { WorkerJobCard } from "@sayyed/types";
 import { Providers } from "../../lib/providers";
 import { JobsClient } from "./jobs-client";
+
+vi.mock("../../lib/geolocation", () => ({
+  browserGeolocator: { getCurrentPosition: vi.fn().mockResolvedValue({ lat: 12.9716, lng: 77.5946 }) },
+}));
+
+vi.mock("../../lib/sha256", () => ({
+  browserHasher: { sha256Hex: vi.fn().mockResolvedValue("a".repeat(64)) },
+}));
 
 const card: WorkerJobCard = {
   jobId: "job_1",
@@ -87,5 +95,75 @@ describe("JobsClient", () => {
     await screen.findByText("Priya S.");
     fireEvent.click(screen.getByRole("button", { name: /call/i }));
     await waitFor(() => expect(screen.getByRole("button", { name: /call/i })).toBeInTheDocument());
+  });
+
+  it("'Manage' opens JobActions for that job, and 'Close' hides it again", async () => {
+    renderJobs((path) => {
+      if (path === "job.queue") return [card];
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText("Priya S.");
+    expect(screen.queryByRole("button", { name: /start navigation/i })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /manage/i }));
+    expect(await screen.findByRole("button", { name: /start navigation/i })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: /close/i }));
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /start navigation/i })).not.toBeInTheDocument()
+    );
+  });
+
+  it("JOB-2/JOB-3: drives a job from ASSIGNED through before-photos to IN_PROGRESS via the wired mutations", async () => {
+    let status: WorkerJobCard["status"] = "ASSIGNED";
+    let queueCalls = 0;
+    renderJobs((path, input) => {
+      if (path === "job.queue") {
+        queueCalls += 1;
+        return [{ ...card, status }];
+      }
+      if (path === "job.startNavigation") {
+        expect(input).toEqual({ jobId: "job_1" });
+        status = "EN_ROUTE";
+        return { id: "job_1", bookingId: "bk_1", workerId: "w_1", status, addressGeo: { lat: 12.9716, lng: 77.5946 }, addressLine: "x" };
+      }
+      if (path === "job.arrive") {
+        expect(input).toMatchObject({ jobId: "job_1", geo: { lat: 12.9716, lng: 77.5946 } });
+        status = "ARRIVED";
+        return { id: "job_1", bookingId: "bk_1", workerId: "w_1", status, addressGeo: { lat: 12.9716, lng: 77.5946 }, addressLine: "x" };
+      }
+      if (path === "job.uploadBeforePhoto") {
+        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64) });
+        return {
+          photo: { id: "p_1" },
+          capturedAngles: ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"],
+          requiredAngles: ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"],
+          complete: true,
+        };
+      }
+      if (path === "job.startWork") {
+        expect(input).toEqual({ jobId: "job_1" });
+        status = "IN_PROGRESS";
+        return { id: "job_1", bookingId: "bk_1", workerId: "w_1", status, addressGeo: { lat: 12.9716, lng: 77.5946 }, addressLine: "x" };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText("Priya S.");
+    fireEvent.click(screen.getByRole("button", { name: /manage/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /start navigation/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /mark arrived/i }));
+
+    const [frontInput] = await screen.findAllByLabelText(/front/i);
+    fireEvent.change(frontInput!, { target: { files: [new File(["photo"], "front.jpg", { type: "image/jpeg" })] } });
+
+    const startJob = await screen.findByRole("button", { name: /start job/i });
+    await waitFor(() => expect(startJob).toBeEnabled());
+    fireEvent.click(startJob);
+
+    await waitFor(() => expect(status).toBe("IN_PROGRESS"));
+    expect(queueCalls).toBeGreaterThan(1);
   });
 });

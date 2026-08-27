@@ -52,5 +52,19 @@
   "checkOut.locating": "Locating…",
   "checkOut.submit": "Check out",
   "checkOut.submitting": "Checking out…",
-  "checkOut.success": "Checked out — see you next shift"
+  "checkOut.success": "Checked out — see you next shift",
+  "jobs.manage": "Manage",
+  "jobs.close": "Close",
+  "job.startNavigation": "Start navigation",
+  "job.startingNavigation": "Starting…",
+  "job.navigationError": "Could not start navigation. Please try again.",
+  "job.markArrived": "Mark arrived",
+  "job.markingArrived": "Marking arrived…",
+  "job.arriveError": "Could not confirm arrival. Please try again.",
+  "job.startingJob": "Starting…",
+  "job.startWorkError": "Could not start the job yet.",
+  "job.uploadPhoto": "Upload photo",
+  "job.uploading": "Uploading…",
+  "job.uploadError": "Could not save that photo. Please try again.",
+  "job.photoCaptured": "Captured"
 }

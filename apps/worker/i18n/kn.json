@@ -52,5 +52,19 @@
   "checkOut.locating": "ಸ್ಥಳ ಪತ್ತೆ ಮಾಡಲಾಗುತ್ತಿದೆ…",
   "checkOut.submit": "ಚೆಕ್ ಔಟ್ ಮಾಡಿ",
   "checkOut.submitting": "ಚೆಕ್ ಔಟ್ ಆಗುತ್ತಿದೆ…",
-  "checkOut.success": "ಚೆಕ್ ಔಟ್ ಆಗಿದೆ — ಮುಂದಿನ ಶಿಫ್ಟ್‌ನಲ್ಲಿ ಸಿಗೋಣ"
+  "checkOut.success": "ಚೆಕ್ ಔಟ್ ಆಗಿದೆ — ಮುಂದಿನ ಶಿಫ್ಟ್‌ನಲ್ಲಿ ಸಿಗೋಣ",
+  "jobs.manage": "ನಿರ್ವಹಿಸಿ",
+  "jobs.close": "ಮುಚ್ಚಿ",
+  "job.startNavigation": "ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಿ",
+  "job.startingNavigation": "ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ…",
+  "job.navigationError": "ನ್ಯಾವಿಗೇಷನ್ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "job.markArrived": "ತಲುಪಿದ್ದನ್ನು ದಾಖಲಿಸಿ",
+  "job.markingArrived": "ದಾಖಲಿಸಲಾಗುತ್ತಿದೆ…",
+  "job.arriveError": "ತಲುಪಿದ್ದನ್ನು ದೃಢೀಕರಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "job.startingJob": "ಪ್ರಾರಂಭಿಸಲಾಗುತ್ತಿದೆ…",
+  "job.startWorkError": "ಈಗ ಕೆಲಸ ಪ್ರಾರಂಭಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+  "job.uploadPhoto": "ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
+  "job.uploading": "ಅಪ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
+  "job.uploadError": "ಆ ಫೋಟೋವನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "job.photoCaptured": "ಸೆರೆಹಿಡಿಯಲಾಗಿದೆ"
 }
