@@ -12,6 +12,8 @@ export { createPrismaProcessedEventStore } from "./webhook-events-repo";
 export { createPrismaZoneRepo } from "./zone-repo";
 export { createPrismaWaitlistRepo } from "./waitlist-repo";
 export { createPrismaSocietyRepo } from "./society-repo";
+export { createPrismaHubRepo } from "./hub-repo";
+export { createPrismaShiftRepo } from "./shift-repo";
 export { withRollback } from "./testing";
 
 const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };

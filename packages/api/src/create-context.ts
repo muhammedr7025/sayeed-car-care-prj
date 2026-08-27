@@ -11,6 +11,8 @@ import {
   createPrismaWaitlistRepo,
   createPrismaSocietyRepo,
   createPrismaUserRepo,
+  createPrismaHubRepo,
+  createPrismaShiftRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -45,6 +47,8 @@ export function createBaseContext(session?: SessionLike | null): Context {
     waitlist: createPrismaWaitlistRepo(prisma),
     society: createPrismaSocietyRepo(prisma),
     user: createPrismaUserRepo(prisma),
+    hub: createPrismaHubRepo(prisma),
+    shift: createPrismaShiftRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

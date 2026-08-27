@@ -3,3 +3,4 @@ export * from "./geo";
 export * from "./catalog";
 export * from "./booking";
 export * from "./billing";
+export * from "./shift";

@@ -5,6 +5,7 @@ import {
   AccessDeniedError,
   assertZoneAccess,
   assertSelfSignupAllowed,
+  assertRole,
   canAccessZone,
   canSelfSignup,
   type Principal,
@@ -50,6 +51,22 @@ describe("RBAC — zone access", () => {
     expect(canAccessZone(customer, "z1")).toBe(false);
     expect(canAccessZone(worker, "z1")).toBe(false);
     expect(() => assertZoneAccess(worker, "z1")).toThrow(AccessDeniedError);
+  });
+});
+
+describe("RBAC — role guard", () => {
+  it("passes when the principal already has the required role", () => {
+    expect(() => assertRole(worker, "worker")).not.toThrow();
+  });
+
+  it("throws ROLE_FORBIDDEN for any other role", () => {
+    try {
+      assertRole(customer, "worker");
+      throw new Error("expected assertRole to throw");
+    } catch (err) {
+      expect(err).toBeInstanceOf(AccessDeniedError);
+      expect((err as AccessDeniedError).code).toBe("ROLE_FORBIDDEN");
+    }
   });
 });
 

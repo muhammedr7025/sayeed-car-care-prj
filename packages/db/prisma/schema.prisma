@@ -132,6 +132,7 @@ model User {
   jobs                Job[]
   hubsManaged         Hub[]
   approvedWorkRequests AdditionalWorkRequest[]
+  shifts              Shift[]
 }
 
 model Vehicle {
@@ -223,9 +224,27 @@ model Hub {
   lng       Float
   createdAt DateTime @default(now())
 
-  zones Zone[]
+  zones  Zone[]
+  shifts Shift[]
 
   @@index([managerId])
+}
+
+/** Daily shift check-in (PRD §9.1; WKR-1 — MVP subset: check-in only). */
+model Shift {
+  id               String   @id @default(cuid())
+  workerId         String
+  worker           User     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  hubId            String
+  hub              Hub      @relation(fields: [hubId], references: [id])
+  checkedInAt      DateTime @default(now())
+  lat              Float
+  lng              Float
+  selfieStorageKey String
+  createdAt        DateTime @default(now())
+
+  @@index([workerId])
+  @@index([hubId])
 }
 
 // ---------------------------------------------------------------------------

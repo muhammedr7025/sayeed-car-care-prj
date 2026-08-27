@@ -15,6 +15,8 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.waitlist.addLead).toBe("function");
     expect(typeof ctx.repos?.society.listByZone).toBe("function");
     expect(typeof ctx.repos?.user.findByPhone).toBe("function");
+    expect(typeof ctx.repos?.hub.getById).toBe("function");
+    expect(typeof ctx.repos?.shift.checkIn).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");
   });
 

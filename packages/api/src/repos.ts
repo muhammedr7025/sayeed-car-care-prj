@@ -20,6 +20,11 @@ import type {
   Society,
   UserRepo,
   User,
+  HubRepo,
+  HubLocation,
+  ShiftRepo,
+  NewShiftCheckIn,
+  ShiftCheckIn,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -33,6 +38,8 @@ export interface Repos {
   waitlist: WaitlistRepo;
   society: SocietyRepo;
   user: UserRepo;
+  hub: HubRepo;
+  shift: ShiftRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -223,6 +230,39 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
       };
       byPhone.set(phone, user);
       return user;
+    },
+  };
+}
+
+/** In-memory `HubRepo` for tests and local dev. */
+export function createInMemoryHubRepo(seed: HubLocation[] = []): HubRepo {
+  const byId = new Map<string, HubLocation>(seed.map((h) => [h.id, h]));
+  return {
+    async getById(id) {
+      return byId.get(id) ?? null;
+    },
+  };
+}
+
+/** In-memory `ShiftRepo` for tests and local dev — `.checkIns` exposes what was recorded. */
+export function createInMemoryShiftRepo(seed: ShiftCheckIn[] = []): ShiftRepo & { checkIns: ShiftCheckIn[] } {
+  const checkIns = [...seed];
+  let counter = seed.length;
+  return {
+    checkIns,
+    async checkIn(input: NewShiftCheckIn) {
+      counter += 1;
+      const record: ShiftCheckIn = {
+        id: `shift_${counter}`,
+        workerId: input.workerId,
+        hubId: input.hubId,
+        geo: input.geo,
+        selfieStorageKey: input.selfieStorageKey,
+        checkedInAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+      };
+      checkIns.push(record);
+      return record;
     },
   };
 }

@@ -8,3 +8,5 @@ export * from "./payment";
 export * from "./zone-repo";
 export * from "./waitlist-repo";
 export * from "./society-repo";
+export * from "./hub-repo";
+export * from "./shift-repo";

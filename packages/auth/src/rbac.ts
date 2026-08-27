@@ -23,7 +23,7 @@ export interface Principal {
   zoneIds: readonly string[];
 }
 
-export type AccessDeniedCode = "ZONE_FORBIDDEN" | "SELF_SIGNUP_FORBIDDEN";
+export type AccessDeniedCode = "ZONE_FORBIDDEN" | "SELF_SIGNUP_FORBIDDEN" | "ROLE_FORBIDDEN";
 
 export class AccessDeniedError extends Error {
   constructor(
@@ -52,6 +52,18 @@ export function assertSelfSignupAllowed(role: Role): void {
     `role "${role}" cannot self-register — staff accounts are admin-provisioned`,
     "SELF_SIGNUP_FORBIDDEN",
     role
+  );
+}
+
+/** Guards a procedure that only one role may call (e.g. `shift.checkIn` is
+ *  worker-only). Zone-scoping (`assertZoneAccess`) and this are separate
+ *  concerns — a manager procedure needs both. */
+export function assertRole(principal: Principal, role: Role): void {
+  if (principal.role === role) return;
+  throw new AccessDeniedError(
+    `role "${principal.role}" may not act as ${role}`,
+    "ROLE_FORBIDDEN",
+    principal.role
   );
 }
 
