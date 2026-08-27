@@ -17,6 +17,11 @@ export interface GeocodedPlace {
    *  streamlined flow — the authoritative zone match still happens
    *  server-side in `address.create` (PRD §8.2). */
   zoneHint?: string;
+  /** Set when the geocoded place *is* a partnered society (LOC-3's
+   *  society-search path) — preselects it in the society dropdown below so
+   *  the customer isn't asked to pick the same thing they just searched
+   *  for twice. */
+  societyId?: string;
 }
 
 export interface CreateAddressInput {
@@ -86,6 +91,7 @@ export function AddressForm({ api }: AddressFormProps) {
       const geocoded = await api.geocodePlace(suggestion.id);
       setPlace(geocoded);
       setSocieties(geocoded.zoneHint ? await api.listSocieties(geocoded.zoneHint) : []);
+      setSocietyId(geocoded.societyId ?? "");
       setStep("confirm");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not pin that address. Please try again.");

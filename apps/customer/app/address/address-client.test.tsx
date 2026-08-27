@@ -64,7 +64,7 @@ describe("AddressClient", () => {
     expect(await screen.findByText(/no addresses saved yet/i)).toBeInTheDocument();
   });
 
-  it("adds an address via QuickAddressForm and shows the serviceability result", async () => {
+  it("adds an address via QuickAddressForm (manual entry) and shows the serviceability result", async () => {
     let addresses: Address[] = [];
     renderAddresses((path, input) => {
       if (path === "address.list") return addresses;
@@ -79,6 +79,7 @@ describe("AddressClient", () => {
 
     await screen.findByText(/no addresses saved yet/i);
     fireEvent.click(screen.getByRole("button", { name: /add a new address/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /isn't listed.*manually/i }));
 
     fireEvent.change(screen.getByLabelText(/address line/i), { target: { value: "12 MG Road" } });
     fireEvent.change(screen.getByLabelText(/pincode/i), { target: { value: "560001" } });
@@ -99,6 +100,7 @@ describe("AddressClient", () => {
 
     await screen.findByText(/no addresses saved yet/i);
     fireEvent.click(screen.getByRole("button", { name: /add a new address/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /isn't listed.*manually/i }));
     fireEvent.change(screen.getByLabelText(/address line/i), { target: { value: "Far away" } });
     fireEvent.change(screen.getByLabelText(/pincode/i), { target: { value: "560001" } });
     fireEvent.change(screen.getByLabelText(/latitude/i), { target: { value: "12.97" } });
@@ -106,6 +108,49 @@ describe("AddressClient", () => {
     fireEvent.click(screen.getByRole("button", { name: /save address/i }));
 
     await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent(/waitlist/i));
+  });
+
+  it("finds a partnered society by name, geocodes to it, and saves the address (LOC-3)", async () => {
+    const society = {
+      id: "soc_1",
+      name: "Prestige Lakeside Habitat",
+      zoneId: "zone_koramangala",
+      line: "Prestige Lakeside Habitat, Varthur Road",
+      pincode: "560103",
+      geo: { lat: 12.9716, lng: 77.5946 },
+      createdAt: "2026-08-01T00:00:00Z",
+    };
+    let addresses: Address[] = [];
+    renderAddresses((path, input) => {
+      if (path === "address.list") return addresses;
+      if (path === "society.search") {
+        expect(input).toEqual({ query: "prestige" });
+        return [society];
+      }
+      if (path === "society.getById") {
+        expect(input).toEqual({ id: "soc_1" });
+        return society;
+      }
+      if (path === "society.list") return [society];
+      if (path === "address.create") {
+        const added: Address = { ...home, id: "addr_2" };
+        addresses = [...addresses, added];
+        return { address: added, serviceable: true };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText(/no addresses saved yet/i);
+    fireEvent.click(screen.getByRole("button", { name: /add a new address/i }));
+
+    fireEvent.change(screen.getByLabelText(/search for your address/i), { target: { value: "prestige" } });
+    fireEvent.click(screen.getByRole("button", { name: /^search$/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /Prestige Lakeside Habitat · 560103/i }));
+
+    await screen.findByRole("img", { name: /pinned location/i });
+    fireEvent.click(screen.getByRole("button", { name: /save address/i }));
+
+    expect(await screen.findByText(/we are live in your area/i)).toBeInTheDocument();
   });
 
   it("surfaces a load failure as an alert", async () => {

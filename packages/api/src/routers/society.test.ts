@@ -11,6 +11,9 @@ const society = (over: Partial<Society> = {}): Society => ({
   id: "soc_1",
   name: "Prestige Lakeside Habitat",
   zoneId: "z1",
+  line: "Prestige Lakeside Habitat, Varthur Road",
+  pincode: "560103",
+  geo: { lat: 12.9716, lng: 77.5946 },
   gateContactName: "Security Desk",
   gateContactProxyToken: "ct_gate_1",
   createdAt: "2026-08-01T00:00:00Z",
@@ -44,5 +47,35 @@ describe("society.list", () => {
     const leaky = [{ ...society(), gateContactPhone: "+919886124821" }] as unknown as Society[];
     const out = await caller(leaky).society.list({ zoneId: "z1" });
     expect(() => assertNoRawCustomerPhone(out)).toThrow(/phone/i);
+  });
+});
+
+describe("society.search", () => {
+  it("matches by a case-insensitive substring of the name", async () => {
+    const out = await caller([
+      society({ id: "a", name: "Prestige Lakeside Habitat" }),
+      society({ id: "b", name: "Sobha Dream Acres" }),
+    ]).society.search({ query: "prestige" });
+    expect(out.map((s) => s.id)).toEqual(["a"]);
+  });
+
+  it("returns an empty list with no match", async () => {
+    expect(await caller([society()]).society.search({ query: "nowhere" })).toEqual([]);
+  });
+
+  it("never exposes a raw customer phone number (non-negotiable #5)", async () => {
+    const out = await caller([society()]).society.search({ query: "prestige" });
+    expect(() => assertNoRawCustomerPhone(out)).not.toThrow();
+  });
+});
+
+describe("society.getById", () => {
+  it("returns the society's own address (line/pincode/geo)", async () => {
+    const out = await caller([society()]).society.getById({ id: "soc_1" });
+    expect(out).toMatchObject({ line: "Prestige Lakeside Habitat, Varthur Road", pincode: "560103" });
+  });
+
+  it("is NOT_FOUND for an unknown id", async () => {
+    await expect(caller([]).society.getById({ id: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 });

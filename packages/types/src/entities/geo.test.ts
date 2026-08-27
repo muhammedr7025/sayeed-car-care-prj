@@ -47,15 +47,21 @@ describe("ZoneSchema", () => {
 });
 
 describe("SocietySchema", () => {
+  const validSociety = {
+    id: "s_1",
+    name: "Prestige Lakeside",
+    zoneId: "z_1",
+    line: "Prestige Lakeside Habitat, Varthur Road",
+    pincode: "560103",
+    geo: { lat: 12.9716, lng: 77.5946 },
+    createdAt: "2026-08-01T10:00:00+05:30",
+  };
+
+  it("parses a valid society", () => {
+    expect(() => SocietySchema.parse(validSociety)).not.toThrow();
+  });
+
   it("rejects a community discount over 100%", () => {
-    expect(() =>
-      SocietySchema.parse({
-        id: "s_1",
-        name: "Prestige Lakeside",
-        zoneId: "z_1",
-        communityDiscountPct: 150,
-        createdAt: "2026-08-01T10:00:00+05:30",
-      })
-    ).toThrow();
+    expect(() => SocietySchema.parse({ ...validSociety, communityDiscountPct: 150 })).toThrow();
   });
 });

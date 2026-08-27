@@ -192,6 +192,12 @@ model Society {
   name                  String
   zoneId                String
   zone                  Zone     @relation(fields: [zoneId], references: [id])
+  // The society's own registered address (LOC-3) — lets address search
+  // match a partnered society by name without a live Places key.
+  line                  String
+  pincode               String
+  lat                   Float
+  lng                   Float
   gateContactName       String?
   gateContactProxyToken String?
   accessProtocol        String?

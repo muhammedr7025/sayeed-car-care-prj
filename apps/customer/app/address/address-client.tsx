@@ -1,28 +1,47 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@sayyed/ui";
 import { useTRPC } from "../../lib/trpc";
+import { AddressForm } from "../../components/address/AddressForm";
 import { QuickAddressForm } from "../../components/address/QuickAddressForm";
 
 /**
- * Standalone address management (LOC-3). Uses `QuickAddressForm` (manual
- * entry) rather than `AddressForm` (Places autocomplete + society
- * selector) — that component is fully built and unit-tested, but its
- * `searchPlaces`/`geocodePlace` adapters need a live Google Maps key
- * (`INF-5`) to do anything real; wiring it to a route before that key
- * exists would just be a UI that always fails to find anything. This page
- * gives customers a working way to manage addresses today, on the exact
- * same `address.list`/`address.create` procedures `AddressForm` will use
- * once INF-5 lands — no API changes needed when it's swapped in.
+ * Standalone address management (LOC-3). `AddressForm`'s "search for your
+ * address" is wired to the partnered-society directory (`society.search`/
+ * `getById`) — a real, working search for the common case of a customer
+ * typing their apartment complex's name, and the honest proxy for Google
+ * Places until a live Maps key (`INF-5`) exists for arbitrary street
+ * addresses. A "my address isn't listed" fallback drops to
+ * `QuickAddressForm` (manual entry) for anything not in the directory —
+ * both paths feed the identical `address.create` procedure.
  */
 export function AddressClient() {
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const addresses = useQuery(trpc.address.list.queryOptions());
   const createAddress = useMutation(trpc.address.create.mutationOptions());
   const [adding, setAdding] = useState(false);
+  const [manualEntry, setManualEntry] = useState(false);
   const [lastResult, setLastResult] = useState<{ serviceable: boolean } | null>(null);
+
+  async function handleCreate(values: {
+    line: string;
+    pincode: string;
+    geo: { lat: number; lng: number };
+    societyId?: string;
+    towerOrBlock?: string;
+    flatOrUnit?: string;
+    parkingSlot?: string;
+  }) {
+    const result = await createAddress.mutateAsync(values);
+    await addresses.refetch();
+    setLastResult({ serviceable: result.serviceable });
+    setAdding(false);
+    setManualEntry(false);
+    return result;
+  }
 
   return (
     <main className="portal">
@@ -55,14 +74,36 @@ export function AddressClient() {
       ) : null}
 
       {adding ? (
-        <QuickAddressForm
-          onSubmit={async (values) => {
-            const result = await createAddress.mutateAsync(values);
-            await addresses.refetch();
-            setLastResult({ serviceable: result.serviceable });
-            setAdding(false);
-          }}
-        />
+        manualEntry ? (
+          <QuickAddressForm onSubmit={async (values) => void (await handleCreate(values))} />
+        ) : (
+          <div>
+            <AddressForm
+              api={{
+                searchPlaces: async (query) => {
+                  const results = await queryClient.fetchQuery(trpc.society.search.queryOptions({ query }));
+                  return results.map((s) => ({ id: s.id, description: `${s.name} · ${s.pincode}` }));
+                },
+                geocodePlace: async (placeId) => {
+                  const society = await queryClient.fetchQuery(trpc.society.getById.queryOptions({ id: placeId }));
+                  return {
+                    line: society.line,
+                    pincode: society.pincode,
+                    geo: society.geo,
+                    zoneHint: society.zoneId,
+                    societyId: society.id,
+                  };
+                },
+                listSocieties: (zoneHint) =>
+                  queryClient.fetchQuery(trpc.society.list.queryOptions({ zoneId: zoneHint })),
+                createAddress: handleCreate,
+              }}
+            />
+            <Button type="button" variant="ghost" onClick={() => setManualEntry(true)}>
+              My address isn&apos;t listed — enter it manually
+            </Button>
+          </div>
+        )
       ) : (
         <Button type="button" variant="ghost" onClick={() => setAdding(true)}>
           + Add a new address

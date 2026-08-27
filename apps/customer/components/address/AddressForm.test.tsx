@@ -17,6 +17,9 @@ const society: Society = {
   id: "soc_1",
   name: "Prestige Lakeside Habitat",
   zoneId: "z1",
+  line: "Prestige Lakeside Habitat, Whitefield",
+  pincode: "560066",
+  geo: { lat: 12.97, lng: 77.75 },
   gateContactName: "Security Desk",
   gateContactProxyToken: "ct_gate_1",
   accessProtocol: "Show OTP at the main gate",
@@ -76,6 +79,17 @@ describe("AddressForm", () => {
     expect(screen.getByLabelText(/parking slot/i)).toBeInTheDocument();
     expect(screen.getByText(/show otp at the main gate/i)).toBeInTheDocument();
     expect(screen.getByText(/security desk/i)).toBeInTheDocument();
+  });
+
+  it("preselects the society when geocodePlace resolved directly to one (society-search path, LOC-3)", async () => {
+    const api = makeApi({
+      geocodePlace: vi.fn().mockResolvedValue({ ...geocoded, societyId: society.id }),
+    });
+    await searchAndSelect(api);
+    await screen.findByLabelText(/partnered societies/i);
+    expect(screen.getByLabelText(/partnered societies/i)).toHaveValue(society.id);
+    // Already revealed without a second, redundant selection.
+    expect(screen.getByLabelText(/tower \/ block/i)).toBeInTheDocument();
   });
 
   it("passes tower/flat/parking and societyId through to createAddress", async () => {

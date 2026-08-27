@@ -24,6 +24,13 @@ export const SocietySchema = z.object({
   id: IdSchema,
   name: z.string().min(1),
   zoneId: IdSchema,
+  /** The society's own registered address (LOC-3) — lets "search for your
+   *  address" match a partnered society by name and geocode straight to its
+   *  pin, without needing a live Places/geocoding key (`INF-5`) for the
+   *  common case of a customer typing their apartment complex's name. */
+  line: z.string().min(1).max(300),
+  pincode: PincodeSchema,
+  geo: GeoPointSchema,
   gateContactName: z.string().max(120).optional(),
   gateContactProxyToken: z.string().min(1).optional(),
   accessProtocol: z.string().max(2000).optional(),

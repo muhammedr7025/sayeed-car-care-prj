@@ -231,6 +231,14 @@ export function createInMemorySocietyRepo(seed: Society[] = []): SocietyRepo {
     async listByZone(zoneId) {
       return societies.filter((s) => s.zoneId === zoneId);
     },
+    async search(query) {
+      const needle = query.trim().toLowerCase();
+      if (!needle) return [];
+      return societies.filter((s) => s.name.toLowerCase().includes(needle));
+    },
+    async getById(id) {
+      return societies.find((s) => s.id === id) ?? null;
+    },
   };
 }
 
