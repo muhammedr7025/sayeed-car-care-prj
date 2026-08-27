@@ -180,6 +180,27 @@ describe("JobActions", () => {
     expect(screen.queryByRole("heading")).not.toBeInTheDocument();
   });
 
+  it("IN_PROGRESS: renders the handover panel once handoverApi is provided", async () => {
+    const handoverApi = {
+      uploadAfterPhoto: vi.fn(),
+      requestSignOffOtp: vi.fn(),
+      signOff: vi.fn(),
+      complete: vi.fn(),
+    };
+    render(
+      <JobActions
+        status="IN_PROGRESS"
+        geolocator={makeGeolocator()}
+        hasher={makeHasher()}
+        api={makeApi()}
+        onStatusChanged={vi.fn()}
+        handoverApi={handoverApi}
+      />
+    );
+    expect(await screen.findByText(/after photos/i)).toBeInTheDocument();
+    expect(screen.getByText(/sign-off/i)).toBeInTheDocument();
+  });
+
   it("has no accessibility violations for each in-scope status", async () => {
     for (const status of ["ASSIGNED", "EN_ROUTE", "ARRIVED"] as const) {
       const { container, unmount } = render(

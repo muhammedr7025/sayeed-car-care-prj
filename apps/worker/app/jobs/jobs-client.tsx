@@ -26,6 +26,10 @@ export function JobsClient() {
   const startWork = useMutation(trpc.job.startWork.mutationOptions());
   const toggleChecklistStep = useMutation(trpc.checklist.toggleStep.mutationOptions());
   const completeChecklist = useMutation(trpc.checklist.complete.mutationOptions());
+  const uploadAfterPhoto = useMutation(trpc.job.uploadAfterPhoto.mutationOptions());
+  const requestSignOffOtp = useMutation(trpc.job.requestSignOffOtp.mutationOptions());
+  const signOff = useMutation(trpc.job.signOff.mutationOptions());
+  const completeJob = useMutation(trpc.job.complete.mutationOptions());
   const [managingJobId, setManagingJobId] = useState<string | null>(null);
 
   if (jobs.isLoading) {
@@ -108,6 +112,15 @@ export function JobsClient() {
                       queryClient.fetchQuery(trpc.checklist.getForJob.queryOptions({ jobId: jobCard.jobId })),
                     toggleStep: (args) => toggleChecklistStep.mutateAsync({ jobId: jobCard.jobId, ...args }),
                     complete: () => completeChecklist.mutateAsync({ jobId: jobCard.jobId }),
+                  }}
+                  handoverApi={{
+                    uploadAfterPhoto: (args) => uploadAfterPhoto.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    requestSignOffOtp: () => requestSignOffOtp.mutateAsync({ jobId: jobCard.jobId }),
+                    signOff: (args) => signOff.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    complete: async () => {
+                      const result = await completeJob.mutateAsync({ jobId: jobCard.jobId });
+                      return { status: result.status };
+                    },
                   }}
                 />
               ) : null}

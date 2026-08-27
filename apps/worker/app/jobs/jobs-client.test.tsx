@@ -198,4 +198,52 @@ describe("JobsClient", () => {
     fireEvent.click(await screen.findByRole("button", { name: /mark checklist complete/i }));
     expect(await screen.findByText(/33 min/)).toBeInTheDocument();
   });
+
+  it("JOB-5: uploads after-photos, signs off, and completes the job via the wired mutations", async () => {
+    const inProgressCard: WorkerJobCard = { ...card, status: "IN_PROGRESS", startedAt: "2026-08-27T10:00:00Z" };
+    const requiredAngles = ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"];
+    let completeCalled = false;
+    renderJobs((path, input) => {
+      if (path === "job.queue") return [inProgressCard];
+      if (path === "checklist.getForJob") {
+        return {
+          template: { id: "tpl_1", serviceItemId: "svc_1", version: 1, steps: [] },
+          completedStepKeys: [],
+          complete: true,
+        };
+      }
+      if (path === "job.uploadAfterPhoto") {
+        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64) });
+        return { photo: { id: "p_1" }, capturedAngles: requiredAngles, requiredAngles, complete: true };
+      }
+      if (path === "job.signOff") {
+        expect(input).toMatchObject({ jobId: "job_1", method: "SIGNATURE" });
+        return { signedOffAt: "2026-08-27T05:10:00Z" };
+      }
+      if (path === "job.complete") {
+        expect(input).toEqual({ jobId: "job_1" });
+        completeCalled = true;
+        return { id: "job_1", bookingId: "bk_1", workerId: "u_worker", status: "COMPLETED", addressGeo: { lat: 1, lng: 2 }, addressLine: "x", serviceItemId: "svc_1", startedAt: "2026-08-27T10:00:00Z", durationMinutes: 30, signedOffAt: "2026-08-27T05:10:00Z" };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText("Priya S.");
+    fireEvent.click(screen.getByRole("button", { name: /manage/i }));
+
+    const frontInput = await screen.findByLabelText(/^FRONT$/i);
+    fireEvent.change(frontInput, { target: { files: [new File(["photo"], "after-front.jpg", { type: "image/jpeg" })] } });
+    await waitFor(() => expect(screen.getAllByText(/captured/i).length).toBeGreaterThan(0));
+
+    fireEvent.click(screen.getByRole("button", { name: /customer signs/i }));
+    const signatureInput = await screen.findByLabelText(/upload signature/i);
+    fireEvent.change(signatureInput, { target: { files: [new File(["sig"], "sig.png", { type: "image/png" })] } });
+    await screen.findByText(/signed off/i);
+
+    const completeButton = screen.getByRole("button", { name: /^complete job$/i });
+    await waitFor(() => expect(completeButton).toBeEnabled());
+    fireEvent.click(completeButton);
+
+    await waitFor(() => expect(completeCalled).toBe(true));
+  });
 });

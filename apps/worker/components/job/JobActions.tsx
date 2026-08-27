@@ -7,6 +7,7 @@ import { getTranslations } from "@/i18n";
 import type { Geolocator, GeoPoint } from "../../lib/geolocation";
 import type { Hasher } from "../../lib/sha256";
 import { ChecklistPanel, type ChecklistApi } from "./ChecklistPanel";
+import { HandoverPanel, type HandoverApi } from "./HandoverPanel";
 
 export interface JobActionsApi {
   startNavigation: () => Promise<{ status: JobStatus }>;
@@ -41,6 +42,9 @@ export interface JobActionsProps {
    *  (JOB-4) — the checklist's own timer start and API. */
   startedAt?: string;
   checklistApi?: ChecklistApi;
+  /** Only needed once the job reaches `IN_PROGRESS`/`ADDITIONAL_WORK`
+   *  (JOB-5) — after-photos, sign-off, and "Complete job". */
+  handoverApi?: HandoverApi;
 }
 
 /**
@@ -59,6 +63,7 @@ export function JobActions({
   onStatusChanged,
   startedAt,
   checklistApi,
+  handoverApi,
 }: JobActionsProps) {
   const t = getTranslations();
   const [busy, setBusy] = useState(false);
@@ -178,6 +183,10 @@ export function JobActions({
 
       {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && startedAt && checklistApi ? (
         <ChecklistPanel startedAt={startedAt} api={checklistApi} />
+      ) : null}
+
+      {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && handoverApi ? (
+        <HandoverPanel hasher={hasher} api={handoverApi} onCompleted={onStatusChanged} />
       ) : null}
     </div>
   );

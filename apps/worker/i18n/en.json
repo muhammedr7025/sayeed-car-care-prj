@@ -75,5 +75,20 @@
   "checklist.optionalSuffix": "(optional)",
   "checklist.markComplete": "Mark checklist complete",
   "checklist.completing": "Completing…",
-  "checklist.completedMessage": "Checklist complete"
+  "checklist.completedMessage": "Checklist complete",
+  "job.afterPhotosIncomplete": "Capture every required angle before you can complete the job",
+  "job.signOff": "Sign-off",
+  "job.signOffSignature": "Customer signs (in person)",
+  "job.signOffOtp": "Customer absent — send OTP",
+  "job.signOffUploadSignature": "Upload signature",
+  "job.signOffSendOtp": "Send code",
+  "job.signOffSendingOtp": "Sending…",
+  "job.signOffOtpSent": "We sent a code to the customer's phone",
+  "job.signOffCodeLabel": "Verification code",
+  "job.signOffVerify": "Verify",
+  "job.signOffVerifying": "Verifying…",
+  "job.signOffError": "Could not complete sign-off. Please try again.",
+  "job.signOffComplete": "Signed off",
+  "job.completingJob": "Completing…",
+  "job.completeError": "Could not complete the job yet."
 }
