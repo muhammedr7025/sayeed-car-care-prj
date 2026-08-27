@@ -18,6 +18,7 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.hub.getById).toBe("function");
     expect(typeof ctx.repos?.shift.checkIn).toBe("function");
     expect(typeof ctx.repos?.job.listQueueForWorker).toBe("function");
+    expect(typeof ctx.repos?.promo.findActiveByCode).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");
   });
 

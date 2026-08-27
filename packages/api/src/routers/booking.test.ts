@@ -8,7 +8,9 @@ import {
   createInMemoryAddressRepo,
   createInMemoryBookingRepo,
   createInMemorySchedulingRepo,
+  createInMemoryPromoRepo,
   type InMemorySchedulingSeed,
+  type InMemoryPromoSeed,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -47,11 +49,12 @@ const suv: Vehicle = {
   createdAt: "2026-08-01T00:00:00Z",
 };
 
-function caller(over: { vehicle?: Vehicle; ownerOfAddress?: string } = {}) {
+function caller(over: { vehicle?: Vehicle; ownerOfAddress?: string; promos?: InMemoryPromoSeed[] } = {}) {
   const vehicle = over.vehicle ?? suv;
   return createCaller(
     makeTestContext({
       principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
+      now: () => Date.parse("2026-08-20T00:00:00Z"),
       repos: makeTestRepos({
         catalog: createInMemoryCatalogRepo([service], [engineBay]),
         vehicle: createInMemoryVehicleRepo([vehicle]),
@@ -59,6 +62,7 @@ function caller(over: { vehicle?: Vehicle; ownerOfAddress?: string } = {}) {
           { id: "addr_1", ownerId: over.ownerOfAddress ?? CUSTOMER, zoneId: "z1" },
         ]),
         booking: createInMemoryBookingRepo(),
+        promo: createInMemoryPromoRepo(over.promos ?? []),
       }),
     })
   );
@@ -114,6 +118,43 @@ describe("booking.createDraft", () => {
   it("requires authentication", async () => {
     const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
     await expect(anon.booking.createDraft(validInput)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("applies a percent-off promo code to the total (PRICE-1)", async () => {
+    const promos: InMemoryPromoSeed[] = [
+      { code: "WELCOME10", percentOff: 10, active: true, expiresAtIso: "2099-01-01T00:00:00Z" },
+    ];
+    const { booking, breakdown } = await caller({ promos }).booking.createDraft({
+      ...validInput,
+      promoCode: "welcome10",
+    });
+    const preDiscount = 380_000 + 40_000;
+    expect(breakdown.discounts).toHaveLength(1);
+    expect(booking.totalPaise).toBe(preDiscount - Math.round(preDiscount * 0.1));
+  });
+
+  it("rejects an unknown promo code", async () => {
+    await expect(
+      caller().booking.createDraft({ ...validInput, promoCode: "NOPE" })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rejects an expired promo code", async () => {
+    const promos: InMemoryPromoSeed[] = [
+      { code: "OLD5", percentOff: 5, active: true, expiresAtIso: "2020-01-01T00:00:00Z" },
+    ];
+    await expect(
+      caller({ promos }).booking.createDraft({ ...validInput, promoCode: "OLD5" })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rejects an inactive promo code", async () => {
+    const promos: InMemoryPromoSeed[] = [
+      { code: "PAUSED", percentOff: 5, active: false, expiresAtIso: "2099-01-01T00:00:00Z" },
+    ];
+    await expect(
+      caller({ promos }).booking.createDraft({ ...validInput, promoCode: "PAUSED" })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
 

@@ -11,3 +11,4 @@ export * from "./society-repo";
 export * from "./hub-repo";
 export * from "./shift-repo";
 export * from "./job-repo";
+export * from "./promo-repo";

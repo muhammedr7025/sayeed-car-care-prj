@@ -27,6 +27,8 @@ import type {
   ShiftCheckIn,
   JobRepo,
   JobQueueEntry,
+  PromoRepo,
+  PromoLookup,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -43,6 +45,7 @@ export interface Repos {
   hub: HubRepo;
   shift: ShiftRepo;
   job: JobRepo;
+  promo: PromoRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -297,6 +300,24 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
     },
     async getStatusByBookingId(bookingId) {
       return entries.find((e) => e.bookingId === bookingId)?.status ?? null;
+    },
+  };
+}
+
+export interface InMemoryPromoSeed extends PromoLookup {
+  active: boolean;
+  expiresAtIso: string;
+}
+
+/** In-memory `PromoRepo` for tests and local dev. */
+export function createInMemoryPromoRepo(seed: InMemoryPromoSeed[] = []): PromoRepo {
+  const byCode = new Map(seed.map((p) => [p.code.toUpperCase(), p]));
+  return {
+    async findActiveByCode(code, nowMs) {
+      const found = byCode.get(code.toUpperCase());
+      if (!found || !found.active || Date.parse(found.expiresAtIso) <= nowMs) return null;
+      const { code: promoCode, percentOff, amountOffPaise } = found;
+      return { code: promoCode, ...(percentOff != null ? { percentOff } : {}), ...(amountOffPaise != null ? { amountOffPaise } : {}) };
     },
   };
 }

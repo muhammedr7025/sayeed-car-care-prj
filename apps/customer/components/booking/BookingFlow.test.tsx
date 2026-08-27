@@ -166,4 +166,84 @@ describe("BookingFlow", () => {
     const { container } = renderFlow();
     await expectNoA11yViolations(container);
   });
+
+  describe("promo code (PRICE-1)", () => {
+    async function reachReview(api: BookingFlowApi) {
+      renderFlow(api);
+      chooseServiceAndDate();
+      fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+      await screen.findByRole("button", { name: /confirm booking/i });
+    }
+
+    it("re-quotes with the discount once a valid promo is applied", async () => {
+      const api = makeApi({
+        createDraft: vi
+          .fn()
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          })
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [{ code: "PROMO", label: "Promo discount", amountPaise: -38_000 }],
+              totalPaise: 342_000,
+              traceId: "pt_y",
+            },
+          }),
+      });
+      await reachReview(api);
+
+      fireEvent.change(screen.getByLabelText(/promo code/i), { target: { value: "welcome10" } });
+      fireEvent.click(screen.getByRole("button", { name: /^apply$/i }));
+
+      await waitFor(() =>
+        expect(api.createDraft).toHaveBeenLastCalledWith(
+          expect.objectContaining({ promoCode: "WELCOME10" })
+        )
+      );
+      expect(await screen.findByText(/₹\s?3,420/)).toBeInTheDocument();
+      expect(screen.getByText(/welcome10.*applied/i)).toBeInTheDocument();
+      expect(screen.queryByLabelText(/promo code/i)).not.toBeInTheDocument();
+    });
+
+    it("surfaces an invalid promo code as an alert without losing the current quote", async () => {
+      const api = makeApi({
+        createDraft: vi
+          .fn()
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          })
+          .mockRejectedValueOnce(new Error("INVALID_PROMO: unknown or expired promo code")),
+      });
+      await reachReview(api);
+
+      fireEvent.change(screen.getByLabelText(/promo code/i), { target: { value: "NOPE" } });
+      fireEvent.click(screen.getByRole("button", { name: /^apply$/i }));
+
+      expect(await screen.findByRole("alert")).toHaveTextContent(/invalid_promo/i);
+      expect(screen.getAllByText(/₹\s?3,800/).length).toBeGreaterThan(0);
+      expect(screen.getByLabelText(/promo code/i)).toBeInTheDocument();
+    });
+  });
 });

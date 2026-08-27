@@ -14,6 +14,7 @@ import {
   createPrismaHubRepo,
   createPrismaShiftRepo,
   createPrismaJobRepo,
+  createPrismaPromoRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -51,6 +52,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     hub: createPrismaHubRepo(prisma),
     shift: createPrismaShiftRepo(prisma),
     job: createPrismaJobRepo(prisma),
+    promo: createPrismaPromoRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

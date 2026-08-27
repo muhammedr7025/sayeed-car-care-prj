@@ -23,6 +23,7 @@ export interface BookingFlowApi {
     serviceId: string;
     addOnIds: string[];
     slotStartsAt: string;
+    promoCode?: string;
   }) => Promise<DraftResult>;
   confirm: (args: { bookingId: string }) => Promise<{ status: string }>;
 }
@@ -54,6 +55,10 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
   const [draft, setDraft] = useState<DraftResult | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [promoCode, setPromoCode] = useState("");
+  const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
+  const [promoError, setPromoError] = useState<string | null>(null);
+  const [applyingPromo, setApplyingPromo] = useState(false);
 
   const selectedService = services.find((s) => s.id === serviceId) ?? null;
 
@@ -83,6 +88,24 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
       setError(err instanceof Error ? err.message : "Could not price this booking. Please try again.");
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function handleApplyPromo(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!serviceId || !slotStartsAt || !promoCode.trim() || applyingPromo) return;
+    setApplyingPromo(true);
+    setPromoError(null);
+    try {
+      const trimmed = promoCode.trim();
+      setDraft(
+        await api.createDraft({ vehicleId, addressId, serviceId, addOnIds, slotStartsAt, promoCode: trimmed })
+      );
+      setAppliedPromoCode(trimmed);
+    } catch (err) {
+      setPromoError(err instanceof Error ? err.message : "Could not apply that promo code.");
+    } finally {
+      setApplyingPromo(false);
     }
   }
 
@@ -153,6 +176,24 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
       {step === "review" && draft ? (
         <div>
           <PriceBreakdown breakdown={draft.breakdown} />
+
+          {appliedPromoCode ? (
+            <p>Promo &ldquo;{appliedPromoCode}&rdquo; applied.</p>
+          ) : (
+            <form onSubmit={handleApplyPromo}>
+              <label htmlFor="booking-promo">Promo code</label>
+              <input
+                id="booking-promo"
+                value={promoCode}
+                onChange={(event) => setPromoCode(event.target.value.toUpperCase())}
+              />
+              <Button type="submit" disabled={!promoCode.trim() || applyingPromo}>
+                {applyingPromo ? "Applying…" : "Apply"}
+              </Button>
+            </form>
+          )}
+          {promoError ? <p role="alert">{promoError}</p> : null}
+
           <Button type="button" onClick={handleConfirm} disabled={busy}>
             {busy ? "Confirming…" : "Confirm booking"}
           </Button>

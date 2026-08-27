@@ -34,16 +34,17 @@ export const bookingRouter = router({
       return { booking, jobStatus };
     }),
 
-
   /**
    * Prices a booking and stores it as a DRAFT (PRD §5, §8.3). The total and its
    * `priceTraceId` come from the Pricing Engine — never recomputed elsewhere
-   * (non-negotiable #3). Surcharge / discount rules land with ADM-2.
+   * (non-negotiable #3). A promo code resolves to a real `PROMO` discount via
+   * `PromoRepo` (PRICE-1); an unknown/expired/inactive code is BAD_REQUEST,
+   * never silently ignored. Zone/peak surcharges still land with ADM-2.
    */
   createDraft: protectedProcedure.input(createDraftInput).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
     const customerId = ctx.principal.userId;
-    const { catalog, vehicle, address, booking } = ctx.repos;
+    const { catalog, vehicle, address, booking, promo } = ctx.repos;
 
     const service = await catalog.getById(input.serviceId);
     if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
@@ -62,11 +63,28 @@ export const bookingRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: "unknown add-on" });
     }
 
+    let discounts: { code: "PROMO"; promoCode: string; percentOff?: number; amountOffPaise?: number }[] = [];
+    if (input.promoCode) {
+      const found = await promo.findActiveByCode(input.promoCode, ctx.now());
+      if (!found) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "INVALID_PROMO: unknown or expired promo code" });
+      }
+      discounts = [
+        {
+          code: "PROMO",
+          promoCode: found.code,
+          ...(found.percentOff != null ? { percentOff: found.percentOff } : {}),
+          ...(found.amountOffPaise != null ? { amountOffPaise: found.amountOffPaise } : {}),
+        },
+      ];
+    }
+
     const segment = VehicleSegmentSchema.parse(car.segment);
     const breakdown = calculatePrice({
       service: { id: service.id, name: service.name, basePriceBySegment: service.basePriceBySegment },
       segment,
       addOns: addOns.map((a) => ({ id: a.id, name: a.name, pricePaise: a.pricePaise })),
+      discounts,
     });
 
     const slotEndsAt = new Date(
