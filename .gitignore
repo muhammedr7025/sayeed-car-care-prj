@@ -33,3 +33,6 @@ packages/db/generated/
 *.log
 *.tsbuildinfo
 .vercel
+
+# storybook
+storybook-static/

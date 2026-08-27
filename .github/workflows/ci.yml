@@ -45,3 +45,37 @@ jobs:
 
       - name: Build
         run: pnpm build
+
+      - name: Build Storybook
+        run: pnpm --filter @sayyed/ui build-storybook
+
+  integration:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sayyed
+          POSTGRES_PASSWORD: sayyed
+          POSTGRES_DB: sayyed_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sayyed"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://sayyed:sayyed@localhost:5432/sayyed_test?schema=public
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Apply schema to the test database
+        run: pnpm --filter @sayyed/db exec prisma db push --skip-generate
+      - name: Integration tests (real Postgres, rolled back)
+        run: pnpm --filter @sayyed/db test:integration

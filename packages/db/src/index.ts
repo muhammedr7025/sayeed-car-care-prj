@@ -7,6 +7,7 @@ export { createPrismaCatalogRepo } from "./catalog-repo";
 export { createPrismaSchedulingRepo } from "./scheduling-repo";
 export { createPrismaAddressRepo } from "./address-repo";
 export { createPrismaBookingRepo } from "./booking-repo";
+export { withRollback } from "./testing";
 
 const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };
 
