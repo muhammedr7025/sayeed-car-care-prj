@@ -10,6 +10,7 @@ import {
   createInMemoryZoneRepo,
   createInMemoryWaitlistRepo,
   createInMemorySocietyRepo,
+  createInMemoryUserRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -23,6 +24,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     zone: createInMemoryZoneRepo(),
     waitlist: createInMemoryWaitlistRepo(),
     society: createInMemorySocietyRepo(),
+    user: createInMemoryUserRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };

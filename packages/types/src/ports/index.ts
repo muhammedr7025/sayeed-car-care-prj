@@ -1,4 +1,5 @@
 export * from "./vehicle-repo";
+export * from "./user-repo";
 export * from "./catalog-repo";
 export * from "./scheduling-repo";
 export * from "./address-repo";

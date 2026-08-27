@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createBaseContext } from "./create-context";
 
 describe("createBaseContext", () => {
-  it("builds a context with a prisma-backed OTP store and no principal yet", () => {
+  it("builds a context with a prisma-backed OTP store and no principal when signed out", () => {
     const ctx = createBaseContext();
     expect(ctx.principal).toBeNull();
     expect(ctx.prisma).toBeTruthy();
@@ -14,6 +14,16 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.zone.list).toBe("function");
     expect(typeof ctx.repos?.waitlist.addLead).toBe("function");
     expect(typeof ctx.repos?.society.listByZone).toBe("function");
+    expect(typeof ctx.repos?.user.findByPhone).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");
+  });
+
+  it("null for an explicitly signed-out session too", () => {
+    expect(createBaseContext(null).principal).toBeNull();
+  });
+
+  it("populates principal from a resolved session (AUTH-3)", () => {
+    const ctx = createBaseContext({ user: { id: "u1", role: "customer", zoneIds: [] } });
+    expect(ctx.principal).toEqual({ userId: "u1", role: "customer", zoneIds: [] });
   });
 });

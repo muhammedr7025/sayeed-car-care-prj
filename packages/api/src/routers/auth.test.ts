@@ -5,7 +5,7 @@ import { makeTestContext } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
-function makeCtx(configOverride: OtpConfig = {}) {
+function makeCtx(configOverride: OtpConfig = {}, authSecret?: string) {
   let idN = 0;
   const sent: Array<{ phone: string; code: string }> = [];
   const context = makeTestContext({
@@ -20,6 +20,7 @@ function makeCtx(configOverride: OtpConfig = {}) {
         generateId: () => `ch_${(idN += 1)}`,
         ...configOverride,
       },
+      ...(authSecret ? { authSecret } : {}),
     },
   });
   return { context, sent };
@@ -47,6 +48,23 @@ describe("auth router", () => {
       phone: "+919886100000",
       verified: true,
     });
+  });
+
+  it("verifyOtp mints a verifiedToken when the context has an authSecret (AUTH-3)", async () => {
+    const { context } = makeCtx({}, "test-secret");
+    const caller = createCaller(context);
+    const { challengeId } = await caller.auth.requestOtp({ phone: "+919886100000" });
+    const result = await caller.auth.verifyOtp({ challengeId, code: "123456" });
+    expect(result.verified).toBe(true);
+    expect(typeof result.verifiedToken).toBe("string");
+    expect((result.verifiedToken ?? "").length).toBeGreaterThan(0);
+  });
+
+  it("verifyOtp omits verifiedToken when no authSecret is configured", async () => {
+    const caller = createCaller(makeCtx().context);
+    const { challengeId } = await caller.auth.requestOtp({ phone: "+919886100000" });
+    const result = await caller.auth.verifyOtp({ challengeId, code: "123456" });
+    expect(result).not.toHaveProperty("verifiedToken");
   });
 
   it("verifyOtp maps a wrong code to BAD_REQUEST / INVALID_CODE", async () => {

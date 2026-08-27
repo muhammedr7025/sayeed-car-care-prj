@@ -10,24 +10,30 @@ import {
   createPrismaZoneRepo,
   createPrismaWaitlistRepo,
   createPrismaSocietyRepo,
+  createPrismaUserRepo,
 } from "@sayyed/db";
-import type { Context, OtpServices, PaymentServices } from "./context";
+import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
+import { principalFromSession } from "./context";
 import type { Repos } from "./repos";
 
 /**
  * Base tRPC context shared by every portal's route handler.
  *
- * Phase 1 TODO: resolve `principal` from the request session (Auth.js); route
- * `otp.sendCode` through the Notification Engine (WhatsApp/SMS); set
- * `otp.config.hashCode` to HMAC-SHA256 with `process.env.OTP_SECRET`.
+ * `session` is whatever the portal's own `auth()` resolved (AUTH-3) — passing
+ * it in (rather than a `Request`) keeps `@sayyed/api` free of any dependency
+ * on `next-auth`, so every portal's Auth.js config stays fully separate
+ * (non-negotiable #4). Phase 1 TODO: route `otp.sendCode` through the
+ * Notification Engine (WhatsApp/SMS); set `otp.config.hashCode` to
+ * HMAC-SHA256 with `process.env.OTP_SECRET`.
  */
-export function createBaseContext(_req?: Request): Context {
+export function createBaseContext(session?: SessionLike | null): Context {
   const otp: OtpServices = {
     store: createPrismaOtpStore(prisma),
     now: () => Date.now(),
     sendCode: (phone, code) => {
       console.info(`[otp] code ${code} for ${phone} — wire the Notification Engine`);
     },
+    ...(process.env["AUTH_SECRET"] ? { authSecret: process.env["AUTH_SECRET"] } : {}),
   };
   const repos: Repos = {
     vehicle: createPrismaVehicleRepo(prisma),
@@ -38,6 +44,7 @@ export function createBaseContext(_req?: Request): Context {
     zone: createPrismaZoneRepo(prisma),
     waitlist: createPrismaWaitlistRepo(prisma),
     society: createPrismaSocietyRepo(prisma),
+    user: createPrismaUserRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {
@@ -61,5 +68,5 @@ export function createBaseContext(_req?: Request): Context {
       return { id: data.id };
     },
   };
-  return { principal: null, prisma, otp, payments, repos, now: () => Date.now() };
+  return { principal: principalFromSession(session), prisma, otp, payments, repos, now: () => Date.now() };
 }

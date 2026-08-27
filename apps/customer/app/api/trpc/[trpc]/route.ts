@@ -1,6 +1,7 @@
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import { appRouter } from "@sayyed/api";
 import { createBaseContext } from "@sayyed/api/context";
+import { auth } from "../../../../auth";
 
 export const runtime = "nodejs";
 
@@ -9,7 +10,7 @@ function handler(req: Request) {
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createBaseContext(req),
+    createContext: async () => createBaseContext(await auth()),
   });
 }
 

@@ -6,7 +6,7 @@ export const runtime = "nodejs";
 
 export async function POST(req: Request) {
   const rawBody = await req.text();
-  const ctx = createBaseContext(req);
+  const ctx = createBaseContext();
 
   if (!ctx.repos) {
     return NextResponse.json({ error: "server not configured" }, { status: 500 });

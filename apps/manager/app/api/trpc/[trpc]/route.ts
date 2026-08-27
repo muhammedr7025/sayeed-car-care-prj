@@ -4,12 +4,15 @@ import { createBaseContext } from "@sayyed/api/context";
 
 export const runtime = "nodejs";
 
+// TODO(MGR): resolve this portal's own session (zone-scoped manager account)
+// and pass it to `createBaseContext`, same as AUTH-3 did for the Customer
+// Portal.
 function handler(req: Request) {
   return fetchRequestHandler({
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createBaseContext(req),
+    createContext: () => createBaseContext(),
   });
 }
 

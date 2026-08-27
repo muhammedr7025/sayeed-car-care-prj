@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 export { Prisma, PrismaClient } from "@prisma/client";
 export { createPrismaOtpStore, type OtpChallengeRow } from "./otp-store";
 export { createPrismaVehicleRepo } from "./vehicle-repo";
+export { createPrismaUserRepo } from "./user-repo";
 export { createPrismaCatalogRepo } from "./catalog-repo";
 export { createPrismaSchedulingRepo } from "./scheduling-repo";
 export { createPrismaAddressRepo } from "./address-repo";

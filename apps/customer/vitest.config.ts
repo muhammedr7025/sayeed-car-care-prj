@@ -11,6 +11,7 @@ export default defineConfig({
       "test/**/*.test.{ts,tsx}",
       "app/**/*.test.{ts,tsx}",
       "components/**/*.test.{ts,tsx}",
+      "lib/**/*.test.{ts,tsx}",
     ],
   },
 });

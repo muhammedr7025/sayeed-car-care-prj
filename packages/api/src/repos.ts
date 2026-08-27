@@ -18,6 +18,8 @@ import type {
   NewWaitlistLead,
   SocietyRepo,
   Society,
+  UserRepo,
+  User,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -30,6 +32,7 @@ export interface Repos {
   zone: ZoneRepo;
   waitlist: WaitlistRepo;
   society: SocietyRepo;
+  user: UserRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -188,6 +191,32 @@ export function createInMemorySocietyRepo(seed: Society[] = []): SocietyRepo {
   return {
     async listByZone(zoneId) {
       return societies.filter((s) => s.zoneId === zoneId);
+    },
+  };
+}
+
+/** In-memory `UserRepo` for tests and local dev. */
+export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
+  const byPhone = new Map<string, User>(seed.map((u) => [u.phone, u]));
+  let counter = seed.length;
+
+  return {
+    async findByPhone(phone) {
+      return byPhone.get(phone) ?? null;
+    },
+    async createCustomer({ phone, fullName }) {
+      counter += 1;
+      const user: User = {
+        id: `usr_${counter}`,
+        role: "customer",
+        fullName: fullName ?? "New Customer",
+        phone,
+        zoneIds: [],
+        verified: false,
+        createdAt: new Date().toISOString(),
+      };
+      byPhone.set(phone, user);
+      return user;
     },
   };
 }

@@ -4,12 +4,15 @@ import { createBaseContext } from "@sayyed/api/context";
 
 export const runtime = "nodejs";
 
+// TODO(ADM-6): resolve this portal's own RBAC session (admin / super_admin)
+// and pass it to `createBaseContext`, same as AUTH-3 did for the Customer
+// Portal.
 function handler(req: Request) {
   return fetchRequestHandler({
     endpoint: "/api/trpc",
     req,
     router: appRouter,
-    createContext: () => createBaseContext(req),
+    createContext: () => createBaseContext(),
   });
 }
 

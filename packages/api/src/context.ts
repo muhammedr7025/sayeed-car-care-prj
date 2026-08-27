@@ -1,4 +1,5 @@
 import type { Principal, OtpStore, OtpConfig } from "@sayyed/auth";
+import type { Role } from "@sayyed/types";
 import type { PrismaClient } from "@sayyed/db";
 import type { RazorpayOrderPayload } from "@sayyed/payments";
 import type { Repos } from "./repos";
@@ -12,6 +13,27 @@ export interface OtpServices {
   sendCode: (phone: string, code: string) => Promise<void> | void;
   /** Injected clock (ms since epoch). */
   now: () => number;
+  /**
+   * Signs the short-lived "verified phone" token `verifyOtp` hands back on
+   * success (AUTH-3) — `process.env.AUTH_SECRET` in production. Optional so
+   * portals that don't issue sessions from OTP (yet) can omit it.
+   */
+  authSecret?: string;
+}
+
+/**
+ * The minimal shape of a resolved Auth.js session — each portal calls its own
+ * `auth()` and hands the result to `createBaseContext`, so `@sayyed/api` never
+ * depends on `next-auth` itself (portals stay fully separate, non-negotiable #4).
+ */
+export interface SessionLike {
+  user?: { id: string; role: Role; zoneIds?: readonly string[] } | null;
+}
+
+/** Derives a `Principal` from a resolved session, or `null` when signed out. */
+export function principalFromSession(session: SessionLike | null | undefined): Principal | null {
+  if (!session?.user) return null;
+  return { userId: session.user.id, role: session.user.role, zoneIds: session.user.zoneIds ?? [] };
 }
 
 /** Razorpay dependencies for the `payment` router (PRD §8.4). */

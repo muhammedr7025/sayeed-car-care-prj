@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { requestOtp, verifyOtp, OtpError } from "@sayyed/auth";
+import { requestOtp, verifyOtp, OtpError, issueVerifiedPhoneToken } from "@sayyed/auth";
 import { PhoneE164Schema } from "@sayyed/types";
 import { router, publicProcedure } from "../trpc";
 
@@ -39,8 +39,11 @@ export const authRouter = router({
     }),
 
   /**
-   * Phone-OTP verification. On success the phone is confirmed; session issuance
-   * (Auth.js) happens in the portal's auth callback in Phase 1.
+   * Phone-OTP verification (AUTH-3). On success the code is consumed — it
+   * can't be checked again — so this also mints a short-lived, server-signed
+   * `verifiedToken` proving the phone just verified. The portal's Auth.js
+   * Credentials provider trusts *that* token (not the OTP code again) to
+   * issue the session.
    */
   verifyOtp: publicProcedure
     .input(
@@ -61,6 +64,13 @@ export const authRouter = router({
         config: ctx.otp.config,
       }).catch(mapOtpError);
 
-      return { phone, verified: true as const };
+      if (!ctx.otp.authSecret) {
+        return { phone, verified: true as const };
+      }
+      const verifiedToken = issueVerifiedPhoneToken(phone, {
+        secret: ctx.otp.authSecret,
+        nowMs: ctx.otp.now(),
+      });
+      return { phone, verified: true as const, verifiedToken };
     }),
 });
