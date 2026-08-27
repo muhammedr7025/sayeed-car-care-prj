@@ -61,3 +61,21 @@
   color: var(--scc-color-accent);
   font-weight: var(--scc-font-weight-bold);
 }
+
+.scc-badge {
+  display: inline-block;
+  padding: 0.15rem var(--scc-space-2);
+  border-radius: var(--scc-radius-sm);
+  border: 1px solid var(--scc-color-border);
+  background: var(--scc-color-surface);
+  color: var(--scc-color-text-muted);
+  font-size: var(--scc-font-size-xs);
+  font-weight: var(--scc-font-weight-medium);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.scc-card.is-selected {
+  border-color: var(--scc-color-accent);
+  box-shadow: var(--scc-shadow-md);
+}
