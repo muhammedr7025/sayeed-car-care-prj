@@ -25,8 +25,15 @@ export const FORBIDDEN_PHONE_KEYS = [
   "whatsapp",
 ] as const;
 
-/** Indian mobile number, with or without +91 / 0 prefix and common separators. */
-const RAW_MOBILE_PATTERN = /(?:(?:\+|00)?91[-\s]?|0)?[6-9]\d{4}[-\s]?\d{5}/;
+/**
+ * Indian mobile number, with or without +91 / 0 prefix and common separators
+ * (space or hyphen — never "." or ","). The lookbehind/lookahead exclude a
+ * digit or "." immediately outside the match so this can't span into an
+ * unrelated adjacent number — e.g. lat/lng coordinates concatenated in a map
+ * deep-link URL ("...destination=12.9716,77.5946") must never register as a
+ * "raw phone", since nothing gets stripped out of the string before testing.
+ */
+const RAW_MOBILE_PATTERN = /(?<![\d.])(?:(?:\+|00)?91[-\s]?|0)?[6-9]\d{4}[-\s]?\d{5}(?![\d.])/;
 
 export class RawPhoneLeakError extends Error {
   constructor(
@@ -46,7 +53,7 @@ export function assertNoRawCustomerPhone(value: unknown, path = "$"): void {
   if (value == null) return;
 
   if (typeof value === "string") {
-    if (RAW_MOBILE_PATTERN.test(value.replace(/[^\d+\s-]/g, ""))) {
+    if (RAW_MOBILE_PATTERN.test(value)) {
       throw new RawPhoneLeakError(`Raw phone-like value leaked to Worker Portal at ${path}`, path);
     }
     return;

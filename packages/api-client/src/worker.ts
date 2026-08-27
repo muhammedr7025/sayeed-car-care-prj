@@ -7,36 +7,13 @@ import {
 import { observable } from "@trpc/server/observable";
 import superjson from "superjson";
 import type { AppRouter } from "@sayyed/api";
-import type { JobStatus, VehicleSegment } from "@sayyed/types";
 import { assertNoRawCustomerPhone } from "./masking";
 
-/**
- * The customer information a worker is allowed to see on a job card (PRD §9.2).
- * There is intentionally NO `phone` / `phoneNumber` field anywhere in this shape.
- */
-export interface WorkerJobCardCustomer {
-  /** Partial name per privacy policy, e.g. "Priya S." */
-  displayName: string;
-  /** Display-only, e.g. "•••• •• 4821" */
-  maskedPhone: string;
-  /** Opaque token for click-to-call via the masking proxy — never an MSISDN. */
-  callProxyToken: string;
-}
-
-export interface WorkerJobCard {
-  jobId: string;
-  status: JobStatus;
-  customer: WorkerJobCardCustomer;
-  vehicle: {
-    segment: VehicleSegment;
-    makeModel: string;
-    /** e.g. "KA •• •• 1234" */
-    plateMasked: string;
-  };
-  addressLine: string;
-  mapDeepLink: string;
-  specialInstructions: string[];
-}
+// `WorkerJobCard`/`WorkerJobCardCustomer` now live in `@sayyed/types` so
+// `@sayyed/api`'s `job.queue` router can share the exact same shape without a
+// workspace dependency cycle (api-client depends on api for `AppRouter`).
+// Re-exported here so existing imports of `./worker` keep working.
+export type { WorkerJobCard, WorkerJobCardCustomer } from "@sayyed/types";
 
 /** Runs the phone-masking contract over a value; returns it unchanged if clean. */
 export function guardWorkerPayload<T>(data: T): T {

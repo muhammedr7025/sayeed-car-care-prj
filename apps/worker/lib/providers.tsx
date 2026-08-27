@@ -7,6 +7,7 @@ import { SessionProvider } from "next-auth/react";
 import type { Session } from "next-auth";
 import superjson from "superjson";
 import type { AppRouter } from "@sayyed/api";
+import { phoneGuardLink } from "@sayyed/api-client";
 import { TRPCProvider } from "./trpc";
 
 export interface ProvidersProps {
@@ -29,7 +30,10 @@ export function Providers({ children, client, session = null }: ProvidersProps) 
     () =>
       client ??
       createTRPCClient<AppRouter>({
-        links: [httpBatchLink({ url: "/api/trpc", transformer: superjson })],
+        // phoneGuardLink is the non-negotiable #5 backstop: it pipes every
+        // response through assertNoRawCustomerPhone before the app ever sees
+        // it, in front of the batched HTTP link.
+        links: [phoneGuardLink(), httpBatchLink({ url: "/api/trpc", transformer: superjson })],
       })
   );
 

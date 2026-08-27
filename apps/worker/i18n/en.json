@@ -38,5 +38,11 @@
   "checkIn.outOfRange": "You are too far from the hub to check in",
   "checkIn.needLocation": "Get your location first",
   "checkIn.needSelfie": "Take a selfie first",
-  "checkIn.locationError": "Could not get your location. Please allow location access and try again."
+  "checkIn.locationError": "Could not get your location. Please allow location access and try again.",
+  "jobs.title": "Today's jobs",
+  "jobs.loading": "Loading your jobs…",
+  "jobs.loadError": "Could not load your jobs. Please try again.",
+  "jobs.empty": "No jobs assigned yet.",
+  "jobs.navigate": "Navigate",
+  "jobs.call": "Call"
 }

@@ -25,6 +25,8 @@ import type {
   ShiftRepo,
   NewShiftCheckIn,
   ShiftCheckIn,
+  JobRepo,
+  JobQueueEntry,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -40,6 +42,7 @@ export interface Repos {
   user: UserRepo;
   hub: HubRepo;
   shift: ShiftRepo;
+  job: JobRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -263,6 +266,23 @@ export function createInMemoryShiftRepo(seed: ShiftCheckIn[] = []): ShiftRepo & 
       };
       checkIns.push(record);
       return record;
+    },
+  };
+}
+
+/** In-memory `JobRepo` for tests and local dev. */
+export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
+  const entries = [...seed];
+  return {
+    async listQueueForWorker(workerId, rangeStartIso, rangeEndIso) {
+      const start = Date.parse(rangeStartIso);
+      const end = Date.parse(rangeEndIso);
+      return entries
+        .filter((e) => {
+          const startsAtMs = Date.parse(e.slotStartsAt);
+          return e.workerId === workerId && startsAtMs >= start && startsAtMs < end;
+        })
+        .sort((a, b) => Date.parse(a.slotStartsAt) - Date.parse(b.slotStartsAt));
     },
   };
 }

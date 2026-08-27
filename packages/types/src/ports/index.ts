@@ -10,3 +10,4 @@ export * from "./waitlist-repo";
 export * from "./society-repo";
 export * from "./hub-repo";
 export * from "./shift-repo";
+export * from "./job-repo";
