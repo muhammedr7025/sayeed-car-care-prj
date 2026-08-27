@@ -58,4 +58,51 @@ describe("createPrismaAddressRepo", () => {
     expect(created.geo).toEqual({ lat: 12.95, lng: 77.75 });
     expect(created.towerOrBlock).toBeUndefined();
   });
+
+  it("listByOwner returns the owner's addresses, most recent first", async () => {
+    const createdAt = new Date("2026-08-01T00:00:00.000Z");
+    const rows: PrismaAddress[] = [
+      {
+        id: "a1",
+        ownerId: "u1",
+        line: "Prestige Lakeside",
+        pincode: "560087",
+        lat: 12.95,
+        lng: 77.75,
+        zoneId: "z1",
+        societyId: null,
+        towerOrBlock: null,
+        flatOrUnit: null,
+        parkingSlot: null,
+        createdAt,
+      },
+    ];
+    let seenWhere: unknown;
+    let seenOrderBy: unknown;
+    const prisma = {
+      address: {
+        findMany: vi.fn(async ({ where, orderBy }: { where: unknown; orderBy: unknown }) => {
+          seenWhere = where;
+          seenOrderBy = orderBy;
+          return rows;
+        }),
+      },
+    } as unknown as PrismaClient;
+
+    const found = await createPrismaAddressRepo(prisma).listByOwner("u1");
+
+    expect(found).toEqual([
+      {
+        id: "a1",
+        ownerId: "u1",
+        line: "Prestige Lakeside",
+        pincode: "560087",
+        geo: { lat: 12.95, lng: 77.75 },
+        zoneId: "z1",
+        createdAt: createdAt.toISOString(),
+      },
+    ]);
+    expect(seenWhere).toEqual({ ownerId: "u1" });
+    expect(seenOrderBy).toEqual({ createdAt: "desc" });
+  });
 });

@@ -94,6 +94,9 @@ export function createInMemoryCatalogRepo(
     async addOnsByIds(ids) {
       return ids.map((id) => addOns.get(id)).filter((a): a is AddOn => a != null);
     },
+    async listActiveAddOns() {
+      return [...addOns.values()].filter((a) => a.active);
+    },
   };
 }
 
@@ -160,6 +163,9 @@ export function createInMemoryAddressRepo(seed: AddressSeed[] = []): AddressRepo
     async getOwned(id, ownerId) {
       const found = byId.get(id);
       return found && found.ownerId === ownerId ? { id: found.id, zoneId: found.zoneId } : null;
+    },
+    async listByOwner(ownerId) {
+      return [...byId.values()].filter((a) => a.ownerId === ownerId);
     },
   };
 }

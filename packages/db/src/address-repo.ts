@@ -45,5 +45,12 @@ export function createPrismaAddressRepo(prisma: PrismaClient): AddressRepo {
       });
       return row ? { id: row.id, zoneId: row.zoneId } : null;
     },
+    async listByOwner(ownerId) {
+      const rows = await prisma.address.findMany({
+        where: { ownerId },
+        orderBy: { createdAt: "desc" },
+      });
+      return rows.map(fromRow);
+    },
   };
 }

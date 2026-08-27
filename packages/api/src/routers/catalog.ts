@@ -37,4 +37,11 @@ export const catalogRouter = router({
       if (!item) throw new TRPCError({ code: "NOT_FOUND" });
       return item;
     }),
+
+  /** Every active add-on offered alongside a booking (PRD §8.3). Public — same
+   *  pre-auth browsing rationale as `list`. */
+  addOns: publicProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.catalog.listActiveAddOns();
+  }),
 });

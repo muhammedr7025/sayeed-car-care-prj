@@ -38,9 +38,11 @@ function mockPrisma(rows: PrismaRow[]) {
         ),
       },
       addOn: {
-        findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
-          ADD_ON_ROWS.filter((a) => where.id.in.includes(a.id))
-        ),
+        findMany: vi.fn(async (args: { where: { id?: { in: string[] }; active?: boolean } }) => {
+          calls.push(args.where);
+          if (args.where.id) return ADD_ON_ROWS.filter((a) => args.where.id!.in.includes(a.id));
+          return ADD_ON_ROWS.filter((a) => a.active === args.where.active);
+        }),
       },
     } as unknown as PrismaClient,
     calls,
@@ -104,5 +106,11 @@ describe("createPrismaCatalogRepo", () => {
     expect(got).toHaveLength(1);
     expect(got[0]).toMatchObject({ id: "ao_engine", pricePaise: 40_000 });
     expect(got[0]?.createdAt).toBe("2026-08-01T00:00:00.000Z");
+  });
+
+  it("listActiveAddOns queries active:true and maps every row", async () => {
+    const { prisma } = mockPrisma([]);
+    const got = await createPrismaCatalogRepo(prisma).listActiveAddOns();
+    expect(got.map((a) => a.id).sort()).toEqual(["ao_engine", "ao_pet"]);
   });
 });

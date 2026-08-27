@@ -40,4 +40,11 @@ export const addressRouter = router({
 
     return { address, serviceable: match != null };
   }),
+
+  /** The signed-in customer's saved addresses, most recent first (BOOK-2's
+   *  address picker; the full Places-driven `/address` UI is LOC-3). */
+  list: protectedProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.address.listByOwner(ctx.principal.userId);
+  }),
 });

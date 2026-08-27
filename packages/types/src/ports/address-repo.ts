@@ -13,4 +13,5 @@ export type NewAddress = Omit<Address, "id" | "createdAt">;
 export interface AddressRepo {
   create(address: NewAddress): Promise<Address>;
   getOwned(id: string, ownerId: string): Promise<AddressResolution | null>;
+  listByOwner(ownerId: string): Promise<Address[]>;
 }

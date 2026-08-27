@@ -55,5 +55,9 @@ export function createPrismaCatalogRepo(prisma: PrismaClient): CatalogRepo {
       const rows = await prisma.addOn.findMany({ where: { id: { in: [...ids] } } });
       return rows.map(addOnFromRow);
     },
+    async listActiveAddOns() {
+      const rows = await prisma.addOn.findMany({ where: { active: true }, orderBy: { name: "asc" } });
+      return rows.map(addOnFromRow);
+    },
   };
 }

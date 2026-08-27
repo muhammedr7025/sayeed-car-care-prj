@@ -70,3 +70,31 @@ describe("address.create", () => {
     await expect(anon.address.create(validInput)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });
+
+describe("address.list", () => {
+  it("returns only the caller's own addresses, not another customer's", async () => {
+    const repos = makeTestRepos({
+      zone: createInMemoryZoneRepo([{ id: "z1", active: true, geofence: zoneSquare }]),
+    });
+    const mine = createCaller(
+      makeTestContext({ principal: { userId: CUSTOMER, role: "customer", zoneIds: [] }, repos })
+    );
+    const theirs = createCaller(
+      makeTestContext({ principal: { userId: "u_other", role: "customer", zoneIds: [] }, repos })
+    );
+
+    await mine.address.create(validInput);
+    await mine.address.create({ ...validInput, line: "Second address" });
+    await theirs.address.create(validInput);
+
+    const myAddresses = await mine.address.list();
+    expect(myAddresses).toHaveLength(2);
+    expect(myAddresses.every((a) => a.ownerId === CUSTOMER)).toBe(true);
+    expect(await theirs.address.list()).toHaveLength(1);
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.address.list()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});

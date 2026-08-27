@@ -1,11 +1,21 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
 import { createInMemoryCatalogRepo } from "../repos";
 import { makeTestContext, makeTestRepos } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
+
+const addOn = (over: Partial<AddOn> = {}): AddOn => ({
+  id: "ao_engine",
+  name: "Engine bay clean",
+  description: "",
+  pricePaise: 40_000,
+  active: true,
+  createdAt: "2026-08-01T00:00:00Z",
+  ...over,
+});
 
 const item = (over: Partial<ServiceCatalogItem> = {}): ServiceCatalogItem => ({
   id: "svc_1",
@@ -59,5 +69,16 @@ describe("catalog router", () => {
   it("returns NOT_IMPLEMENTED without a repos bundle", async () => {
     const caller = createCaller(makeTestContext());
     await expect(caller.catalog.list()).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
+  });
+
+  it("addOns returns only active add-ons", async () => {
+    const caller = createCaller(
+      makeTestContext({
+        repos: makeTestRepos({
+          catalog: createInMemoryCatalogRepo([], [addOn({ id: "a" }), addOn({ id: "b", active: false })]),
+        }),
+      })
+    );
+    expect((await caller.catalog.addOns()).map((a) => a.id)).toEqual(["a"]);
   });
 });
