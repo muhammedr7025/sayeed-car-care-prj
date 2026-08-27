@@ -113,7 +113,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 | JOB-5 ⬜ | Completion & handover — mandatory after-photos (mirrored angles), sign-off (signature or OTP), triggers report + invoice + notification | JOB-4, INV-2, NOTIF-1 | api+ui | after-photos server-enforced like before-photos; `IN_PROGRESS/ADDITIONAL_WORK → COMPLETED` only with them; customer-absent → OTP confirmation path |
 | JOB-6 ⬜ | Offline resilience (PWA) | JOB-1..5 | app | service worker caches job cards + checklists; actions queue offline and replay on reconnect; photo uploads retry-safe (idempotent) — Playwright `context.setOffline` test |
 | WKR-2 ⬜ | Inventory-light — consumable usage log per job | JOB-4 | api+ui | usage recorded, feeds manager restock alerts |
-| WKR-3 🟡 | All worker-portal strings via i18n (en/kn/hi) | i18n ✅ | app | `react/jsx-no-literals` gate now covers `app/`, `components/`, and `lib/` (was `app/`-only — fixed alongside WKR-1); sign-in + check-in keys added to all three locales, parity test green. Remaining screens (job queue, checklist, etc.) add their own keys as they're built. |
+| WKR-3 🟡 | All worker-portal strings via i18n (en/kn/hi) | i18n ✅ | app | `react/jsx-no-literals` gate now covers `app/`, `components/`, and `lib/` (was `app/`-only — fixed alongside WKR-1). Every screen built so far is fully i18n'd with the gate enforcing it: sign-in, check-in/check-out, and job queue (JOB-1) all ship en/kn/hi keys, parity test green. Inherently ongoing — screens not yet built (checklist JOB-4, additional-work JOB-… etc.) add their own keys when they land; this can't be "finished" ahead of the Worker Portal itself. |
 
 ---
 
