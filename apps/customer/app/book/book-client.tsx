@@ -39,9 +39,11 @@ export function BookClient() {
   const [order, setOrder] = useState<{ orderId: string; amountPaise: number; keyId: string } | null>(null);
   const [orderError, setOrderError] = useState<string | null>(null);
   const [paid, setPaid] = useState(false);
+  const [confirmedBookingId, setConfirmedBookingId] = useState<string | null>(null);
 
   async function handleConfirmed({ bookingId }: { bookingId: string }) {
     setOrderError(null);
+    setConfirmedBookingId(bookingId);
     try {
       setOrder(await createOrder.mutateAsync({ bookingId }));
     } catch (err) {
@@ -158,7 +160,12 @@ export function BookClient() {
           onPaid={() => setPaid(true)}
         />
       ) : null}
-      {paid ? <p role="status">Payment received — confirming your booking now.</p> : null}
+      {paid ? (
+        <p role="status">
+          Payment received — confirming your booking now.{" "}
+          {confirmedBookingId ? <a href={`/track/${confirmedBookingId}`}>Track your booking</a> : null}
+        </p>
+      ) : null}
     </main>
   );
 }

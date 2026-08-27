@@ -34,5 +34,9 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
       }));
       return entries;
     },
+    async getStatusByBookingId(bookingId) {
+      const row = await prisma.job.findUnique({ where: { bookingId }, select: { status: true } });
+      return row?.status ?? null;
+    },
   };
 }

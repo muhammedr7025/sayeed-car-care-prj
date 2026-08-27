@@ -73,8 +73,8 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
-| TRK-1 🟡 | `StatusStepper` wired to a booking's live status | `StatusStepper` ✅ | ui | component exists; wire to `booking.get` + a realtime/poll subscription; renders the correct step for each `JobStatus`; before-photo set appears to the customer once uploaded |
-| TRK-2 ⬜ | `booking.get` returns status + before/after photo URLs (signed, read-only) | BOOK-1, INF-7 | api+db | photos scoped to the booking's owner; worker identity on the card is masked (contract test) |
+| TRK-1 ✅ | `StatusStepper` wired to a booking's live status | `StatusStepper` ✅ | ui | done — `booking.get` (owner-scoped) returns `{ booking, jobStatus }`; `jobStatus` is `null` until a `Job` exists for the booking (dispatch/MGR-2 doesn't create one yet — no code path does, so this is honestly `null` today, and the wiring is ready the moment dispatch lands) — `BookingTracker` shows a distinct message per `BookingStatus` until then, or the real `StatusStepper` once a job status is present. Connected at `/track/[bookingId]` (session-gated), polling every 15s (`refetchInterval`) for the "realtime" requirement without a websocket; `/book` links there once payment succeeds. 4 booking.get + 2 job-repo (`getStatusByBookingId`) + 4 BookingTracker + 3 track-client + 2 page tests. Builds (`/track/[bookingId]`, 780 B). **Pending**: before-photo set appearing once uploaded — that needs `TRK-2`'s photo URLs, which need `INF-7` |
+| TRK-2 ⬜ | `booking.get` returns status + before/after photo URLs (signed, read-only) | BOOK-1, INF-7 | api+db | `booking.get`'s status half is done (TRK-1); photo URLs still need `INF-7` (S3/R2 signed uploads) before there's anything to sign a read URL for. Worker-identity masking is already the established pattern (non-negotiable #5) once this lands. |
 
 ### §8.7 On-Site Additional Work Approval
 

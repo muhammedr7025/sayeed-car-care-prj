@@ -19,6 +19,23 @@ const createDraftInput = z.object({
 
 export const bookingRouter = router({
   /**
+   * A booking's live status for the customer's tracking view (PRD §8.6;
+   * TRK-1). `jobStatus` is `null` until a `Job` exists for this booking
+   * (dispatch, MGR-2) — the common case for now; the tracking UI falls back
+   * to a booking-status message until then.
+   */
+  get: protectedProcedure
+    .input(z.object({ bookingId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const booking = await ctx.repos.booking.getOwned(input.bookingId, ctx.principal.userId);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
+      const jobStatus = await ctx.repos.job.getStatusByBookingId(booking.id);
+      return { booking, jobStatus };
+    }),
+
+
+  /**
    * Prices a booking and stores it as a DRAFT (PRD §5, §8.3). The total and its
    * `priceTraceId` come from the Pricing Engine — never recomputed elsewhere
    * (non-negotiable #3). Surcharge / discount rules land with ADM-2.

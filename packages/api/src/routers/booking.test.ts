@@ -219,3 +219,66 @@ describe("booking.confirm", () => {
     });
   });
 });
+
+describe("booking.get", () => {
+  const draft = (over: Partial<Booking> = {}): Booking => ({
+    id: "bk_1",
+    customerId: CUSTOMER,
+    vehicleId: "veh_1",
+    addressId: "addr_1",
+    serviceItemId: "svc",
+    addOnIds: [],
+    slotStartsAt: "2026-09-01T09:00:00+05:30",
+    slotEndsAt: "2026-09-01T12:00:00+05:30",
+    status: "CONFIRMED",
+    priceTraceId: "pt_x",
+    totalPaise: 380_000,
+    createdAt: "2026-08-20T00:00:00Z",
+    ...over,
+  });
+
+  function caller(opts: { booking?: Booking; jobStatusByBooking?: Record<string, string> } = {}) {
+    const booking = opts.booking ?? draft();
+    return createCaller(
+      makeTestContext({
+        principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
+        repos: makeTestRepos({
+          booking: createInMemoryBookingRepo([booking]),
+          job: {
+            async listQueueForWorker() {
+              return [];
+            },
+            async getStatusByBookingId(bookingId) {
+              return (opts.jobStatusByBooking?.[bookingId] as never) ?? null;
+            },
+          },
+        }),
+      })
+    );
+  }
+
+  it("returns the booking and null jobStatus before any Job exists", async () => {
+    const result = await caller().booking.get({ bookingId: "bk_1" });
+    expect(result.booking.status).toBe("CONFIRMED");
+    expect(result.jobStatus).toBeNull();
+  });
+
+  it("returns the Job's status once one exists for the booking", async () => {
+    const result = await caller({ jobStatusByBooking: { bk_1: "IN_PROGRESS" } }).booking.get({
+      bookingId: "bk_1",
+    });
+    expect(result.jobStatus).toBe("IN_PROGRESS");
+  });
+
+  it("is NOT_FOUND for an unknown or another customer's booking", async () => {
+    await expect(caller().booking.get({ bookingId: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      caller({ booking: draft({ customerId: "someone_else" }) }).booking.get({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.booking.get({ bookingId: "bk_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});

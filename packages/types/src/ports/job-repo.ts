@@ -30,4 +30,11 @@ export interface JobRepo {
    * for "route order" (real route optimization is Phase 2, PRD §17).
    */
   listQueueForWorker(workerId: string, rangeStartIso: string, rangeEndIso: string): Promise<JobQueueEntry[]>;
+  /**
+   * The Job's current status for a booking, or `null` if no Job has been
+   * created for it yet (TRK-1) — the common case until dispatch (MGR-2)
+   * exists. `booking.get` uses this to decide between a booking-status
+   * message and the `StatusStepper`.
+   */
+  getStatusByBookingId(bookingId: string): Promise<JobStatus | null>;
 }

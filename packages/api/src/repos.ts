@@ -295,6 +295,9 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
         })
         .sort((a, b) => Date.parse(a.slotStartsAt) - Date.parse(b.slotStartsAt));
     },
+    async getStatusByBookingId(bookingId) {
+      return entries.find((e) => e.bookingId === bookingId)?.status ?? null;
+    },
   };
 }
 

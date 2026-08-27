@@ -1,0 +1,81 @@
+import { describe, it, expect } from "vitest";
+import { render, screen } from "@testing-library/react";
+import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
+import { observable } from "@trpc/server/observable";
+import type { AppRouter } from "@sayyed/api";
+import { Providers } from "../../../lib/providers";
+import { TrackClient } from "./track-client";
+
+function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
+  return () =>
+    ({ op }) =>
+      observable((observer) => {
+        Promise.resolve()
+          .then(() => responder(op.path, op.input))
+          .then(
+            (data) => {
+              observer.next({ result: { type: "data", data } });
+              observer.complete();
+            },
+            (err: unknown) => {
+              observer.error(TRPCClientError.from(err instanceof Error ? err : new Error(String(err))));
+            }
+          );
+        return () => {};
+      });
+}
+
+function renderTrack(responder: (path: string, input: unknown) => unknown) {
+  const client = createTRPCClient<AppRouter>({ links: [mockLink(responder)] });
+  return render(
+    <Providers client={client}>
+      <TrackClient bookingId="bk_1" />
+    </Providers>
+  );
+}
+
+const booking = {
+  id: "bk_1",
+  customerId: "u1",
+  vehicleId: "veh_1",
+  addressId: "addr_1",
+  serviceItemId: "svc",
+  addOnIds: [],
+  slotStartsAt: "2026-09-01T09:00:00+05:30",
+  slotEndsAt: "2026-09-01T12:00:00+05:30",
+  status: "CONFIRMED",
+  priceTraceId: "pt_x",
+  totalPaise: 380_000,
+  createdAt: "2026-08-20T00:00:00Z",
+};
+
+describe("TrackClient", () => {
+  it("shows a loading state then the booking-status message before a Job exists", async () => {
+    renderTrack((path, input) => {
+      if (path === "booking.get") {
+        expect(input).toEqual({ bookingId: "bk_1" });
+        return { booking, jobStatus: null };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    expect(screen.getByRole("status")).toBeInTheDocument();
+    expect(await screen.findByText(/assigning your detailer/i)).toBeInTheDocument();
+  });
+
+  it("shows the StatusStepper once a Job exists", async () => {
+    renderTrack((path) => {
+      if (path === "booking.get") return { booking, jobStatus: "EN_ROUTE" };
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    expect(await screen.findByRole("list", { name: /job status/i })).toBeInTheDocument();
+  });
+
+  it("surfaces a load failure as an alert", async () => {
+    renderTrack(() => {
+      throw new Error("boom");
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your booking/i);
+  });
+});

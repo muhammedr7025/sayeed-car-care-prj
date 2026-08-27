@@ -220,6 +220,7 @@ describe("BookClient", () => {
     fireEvent.click(await screen.findByRole("button", { name: /^pay ₹\s?3,800$/i }));
 
     expect(await screen.findByText(/payment received/i)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /track your booking/i })).toHaveAttribute("href", "/track/bk_1");
     expect(launcherOpen).toHaveBeenCalledWith(
       expect.objectContaining({ keyId: "rzp_test_key", orderId: "order_1", amountPaise: 380_000 })
     );

@@ -72,4 +72,17 @@ describe("createPrismaJobRepo", () => {
     const prisma = { job: { findMany: vi.fn(async () => []) } } as unknown as PrismaClient;
     expect(await createPrismaJobRepo(prisma).listQueueForWorker("u_worker", "a", "b")).toEqual([]);
   });
+
+  it("getStatusByBookingId returns the job's status when a Job exists", async () => {
+    const findUnique = vi.fn(async () => ({ status: "IN_PROGRESS" }));
+    const prisma = { job: { findUnique } } as unknown as PrismaClient;
+
+    expect(await createPrismaJobRepo(prisma).getStatusByBookingId("bk_1")).toBe("IN_PROGRESS");
+    expect(findUnique).toHaveBeenCalledWith({ where: { bookingId: "bk_1" }, select: { status: true } });
+  });
+
+  it("getStatusByBookingId returns null when no Job has been created for the booking yet", async () => {
+    const prisma = { job: { findUnique: vi.fn(async () => null) } } as unknown as PrismaClient;
+    expect(await createPrismaJobRepo(prisma).getStatusByBookingId("bk_1")).toBeNull();
+  });
 });
