@@ -10,5 +10,6 @@ import type { User } from "../entities/identity";
  */
 export interface UserRepo {
   findByPhone(phone: string): Promise<User | null>;
+  findById(id: string): Promise<User | null>;
   createCustomer(input: { phone: string; fullName?: string }): Promise<User>;
 }

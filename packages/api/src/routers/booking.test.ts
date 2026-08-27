@@ -347,6 +347,9 @@ describe("booking.get", () => {
             async setDurationMinutes() {
               throw new Error("not used in booking.get tests");
             },
+            async assignWorker() {
+              throw new Error("not used in booking.get tests");
+            },
             async recordSignOff() {
               throw new Error("not used in booking.get tests");
             },

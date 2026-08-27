@@ -28,6 +28,9 @@ function makeUserRepo(): UserRepo & { created: { phone: string; fullName?: strin
     async findByPhone(phone) {
       return byPhone.get(phone) ?? null;
     },
+    async findById() {
+      return null;
+    },
     async createCustomer(input) {
       created.push(input);
       const record = { ...user(input.phone), fullName: input.fullName ?? "New Customer" };

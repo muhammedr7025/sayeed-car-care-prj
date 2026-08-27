@@ -18,6 +18,9 @@ function makeUserRepo(seed: User[] = []): UserRepo & { created: unknown[] } {
     async findByPhone(phone) {
       return byPhone.get(phone) ?? null;
     },
+    async findById() {
+      return null;
+    },
     async createCustomer(input) {
       // Never expected to be called from the Admin Portal — no self-signup.
       created.push(input);

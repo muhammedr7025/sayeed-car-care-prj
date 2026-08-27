@@ -208,6 +208,9 @@ export function createInMemoryAddressRepo(seed: AddressSeed[] = []): AddressRepo
     async listByOwner(ownerId) {
       return [...byId.values()].filter((a) => a.ownerId === ownerId);
     },
+    async getZoneId(id) {
+      return byId.get(id)?.zoneId ?? null;
+    },
   };
 }
 
@@ -255,9 +258,13 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
   const byPhone = new Map<string, User>(seed.map((u) => [u.phone, u]));
   let counter = seed.length;
 
+  const byId = new Map<string, User>(seed.map((u) => [u.id, u]));
   return {
     async findByPhone(phone) {
       return byPhone.get(phone) ?? null;
+    },
+    async findById(id) {
+      return byId.get(id) ?? null;
     },
     async createCustomer({ phone, fullName }) {
       counter += 1;
@@ -271,6 +278,7 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
         createdAt: new Date().toISOString(),
       };
       byPhone.set(phone, user);
+      byId.set(user.id, user);
       return user;
     },
   };
@@ -371,6 +379,29 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
     },
     async setDurationMinutes(jobId, minutes) {
       return update(jobId, { durationMinutes: minutes });
+    },
+    async assignWorker(bookingId, workerId) {
+      const index = entries.findIndex((e) => e.bookingId === bookingId);
+      if (index !== -1) {
+        entries[index] = { ...entries[index], workerId } as JobQueueEntry;
+        return jobEntryToDetail(entries[index] as JobQueueEntry);
+      }
+      const created: JobQueueEntry = {
+        jobId: `job_${bookingId}`,
+        bookingId,
+        workerId,
+        status: "ASSIGNED",
+        slotStartsAt: new Date().toISOString(),
+        customerDisplayName: "",
+        customerPhone: "",
+        vehicleSegment: "SEDAN",
+        vehicleMakeModel: "",
+        addressLine: "",
+        addressGeo: { lat: 0, lng: 0 },
+        serviceItemId: "",
+      };
+      entries.push(created);
+      return jobEntryToDetail(created);
     },
     async recordSignOff(jobId, method, atIso, storageKey) {
       return update(jobId, { signedOffAt: atIso, signOffMethod: method, ...(storageKey ? { signOffStorageKey: storageKey } : {}) });

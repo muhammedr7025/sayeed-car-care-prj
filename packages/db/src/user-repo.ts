@@ -22,6 +22,10 @@ export function createPrismaUserRepo(prisma: PrismaClient): UserRepo {
       const row = await prisma.user.findUnique({ where: { phone } });
       return row ? fromRow(row) : null;
     },
+    async findById(id) {
+      const row = await prisma.user.findUnique({ where: { id } });
+      return row ? fromRow(row) : null;
+    },
     async createCustomer({ phone, fullName }) {
       return fromRow(
         await prisma.user.create({

@@ -104,6 +104,15 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
       });
       return toDetail(row);
     },
+    async assignWorker(bookingId, workerId) {
+      const row = await prisma.job.upsert({
+        where: { bookingId },
+        create: { bookingId, workerId, status: "ASSIGNED" },
+        update: { workerId },
+        include: { booking: { include: { address: true } } },
+      });
+      return toDetail(row);
+    },
     async recordSignOff(jobId, method, atIso, storageKey) {
       const row = await prisma.job.update({
         where: { id: jobId },

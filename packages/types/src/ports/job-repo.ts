@@ -80,6 +80,10 @@ export interface JobRepo {
    *  marked complete — computed server-side from `startedAt`, never
    *  client-supplied. */
   setDurationMinutes(jobId: string, minutes: number): Promise<JobDetail>;
+  /** Manager dispatch (MGR-2) — creates the `Job` for a booking if none
+   *  exists (status `ASSIGNED`) or repoints an existing one's `workerId`
+   *  (a mid-flow reassignment keeps the current status). */
+  assignWorker(bookingId: string, workerId: string): Promise<JobDetail>;
   /** Persists handover sign-off (JOB-5) — signature (with a storage key
    *  placeholder pending `INF-7`) or an OTP-verified confirmation. */
   recordSignOff(jobId: string, method: SignOffMethod, atIso: string, storageKey?: string): Promise<JobDetail>;
