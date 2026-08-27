@@ -1,0 +1,28 @@
+{
+  "name": "@sayyed/api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./context": "./src/create-context.ts"
+  },
+  "scripts": {
+    "lint": "eslint src",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@sayyed/auth": "workspace:*",
+    "@sayyed/booking-engine": "workspace:*",
+    "@sayyed/db": "workspace:*",
+    "@sayyed/pricing-engine": "workspace:*",
+    "@sayyed/types": "workspace:*",
+    "@trpc/server": "^11.0.0",
+    "superjson": "^2.2.1",
+    "zod": "^3.24.1"
+  }
+}

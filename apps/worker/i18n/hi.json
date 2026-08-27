@@ -1,0 +1,13 @@
+{
+  "appTitle": "सय्यद कार केयर — डिटेलर ऐप",
+  "home.subtitle": "आज के आपके कामों की सूची। बेसमेंट में ऑफ़लाइन काम करता है — सिग्नल मिलने पर अपलोड सिंक हो जाते हैं।",
+  "home.startNextJob": "अगला काम शुरू करें",
+  "job.arrived": "पहुँच गए",
+  "job.startJob": "काम शुरू करें",
+  "job.beforePhotos": "पहले की तस्वीरें",
+  "job.beforePhotosIncomplete": "काम शुरू करने से पहले सभी ज़रूरी एंगल कैप्चर करें",
+  "job.checklist": "चेकलिस्ट",
+  "job.requestAdditionalWork": "अतिरिक्त काम के लिए अनुरोध करें",
+  "job.afterPhotos": "बाद की तस्वीरें",
+  "job.complete": "काम पूरा करें"
+}

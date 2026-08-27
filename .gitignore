@@ -1,0 +1,35 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# builds
+.next/
+out/
+dist/
+build/
+
+# turbo
+.turbo/
+
+# test
+coverage/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# env
+.env
+.env.local
+.env.*.local
+# committed on purpose: local-dev defaults matching docker-compose.yml
+!packages/db/.env
+
+# prisma generated client
+packages/db/generated/
+
+# misc
+.DS_Store
+*.log
+*.tsbuildinfo
+.vercel

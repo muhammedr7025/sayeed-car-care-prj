@@ -1,0 +1,22 @@
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--scc-color-bg);
+  color: var(--scc-color-text);
+  font-family: var(--scc-font-family-sans);
+  line-height: var(--scc-font-leading-normal);
+}
+
+/* Mobile-first, conversion-optimised booking flow (PRD §7.3, §8). */
+.portal {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: var(--scc-space-6) var(--scc-space-5);
+}

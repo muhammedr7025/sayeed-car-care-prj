@@ -1,0 +1,453 @@
+// Sayyed Car Care — data model.
+// Mirrors the Zod entity schemas in `@sayyed/types` (PRD §18). Enum values match
+// the `as const` tuples in `packages/types/src/domain.ts` exactly.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ---------------------------------------------------------------------------
+// Enums
+// ---------------------------------------------------------------------------
+
+enum Role {
+  customer
+  worker
+  manager
+  admin
+  super_admin
+}
+
+enum VehicleSegment {
+  HATCHBACK
+  SEDAN
+  SUV
+  LUXURY
+}
+
+enum FuelType {
+  PETROL
+  DIESEL
+  EV
+  HYBRID
+  CNG
+}
+
+enum ServiceTier {
+  EXPRESS_WASH
+  PREMIUM_WASH
+  INTERIOR_DETAILING
+  FULL_DETAILING
+  CERAMIC_COATING
+  PPF_LEADGEN
+  MAINTENANCE_PLAN
+}
+
+enum BookingStatus {
+  DRAFT
+  PENDING_PAYMENT
+  CONFIRMED
+  WORKER_ASSIGNED
+  IN_SERVICE
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+enum JobStatus {
+  ASSIGNED
+  EN_ROUTE
+  ARRIVED
+  IN_PROGRESS
+  ADDITIONAL_WORK
+  COMPLETED
+}
+
+enum PhotoKind {
+  BEFORE
+  AFTER
+}
+
+enum PhotoAngle {
+  FRONT
+  REAR
+  LEFT
+  RIGHT
+  INTERIOR_FRONT
+  INTERIOR_REAR
+  ODOMETER
+  EXISTING_DAMAGE
+}
+
+enum AdditionalWorkStatus {
+  PENDING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+}
+
+enum PaymentStatus {
+  CREATED
+  AUTHORIZED
+  CAPTURED
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum PriceRuleKind {
+  ZONE_SURCHARGE
+  PEAK_SLOT_SURCHARGE
+  PROMO
+  REFERRAL_CREDIT
+  SUBSCRIPTION_DISCOUNT
+}
+
+// ---------------------------------------------------------------------------
+// Identity
+// ---------------------------------------------------------------------------
+
+model User {
+  id        String   @id @default(cuid())
+  role      Role
+  fullName  String
+  phone     String   @unique
+  email     String?
+  zoneIds   String[]
+  verified  Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  vehicles            Vehicle[]
+  addresses           Address[]
+  bookings            Booking[]
+  jobs                Job[]
+  hubsManaged         Hub[]
+  approvedWorkRequests AdditionalWorkRequest[]
+}
+
+model Vehicle {
+  id               String         @id @default(cuid())
+  ownerId          String
+  owner            User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  segment          VehicleSegment
+  make             String
+  model            String
+  variant          String?
+  year             Int?
+  plate            String?
+  fuelType         FuelType?
+  photoStorageKeys String[]
+  conditionNotes   String?
+  createdAt        DateTime       @default(now())
+
+  bookings Booking[]
+
+  @@index([ownerId])
+}
+
+// ---------------------------------------------------------------------------
+// Geography
+// ---------------------------------------------------------------------------
+
+model Address {
+  id           String   @id @default(cuid())
+  ownerId      String
+  owner        User     @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  line         String
+  pincode      String
+  lat          Float
+  lng          Float
+  societyId    String?
+  society      Society? @relation(fields: [societyId], references: [id])
+  zoneId       String?
+  zone         Zone?    @relation(fields: [zoneId], references: [id])
+  towerOrBlock String?
+  flatOrUnit   String?
+  parkingSlot  String?
+  createdAt    DateTime @default(now())
+
+  bookings Booking[]
+
+  @@index([ownerId])
+  @@index([zoneId])
+}
+
+model Society {
+  id                    String   @id @default(cuid())
+  name                  String
+  zoneId                String
+  zone                  Zone     @relation(fields: [zoneId], references: [id])
+  gateContactName       String?
+  gateContactProxyToken String?
+  accessProtocol        String?
+  communityDiscountPct  Float?
+  createdAt             DateTime @default(now())
+
+  addresses Address[]
+
+  @@index([zoneId])
+}
+
+model Zone {
+  id        String   @id @default(cuid())
+  name      String
+  hubId     String
+  hub       Hub      @relation(fields: [hubId], references: [id])
+  active    Boolean  @default(true)
+  geofence  Json
+  createdAt DateTime @default(now())
+
+  societies Society[]
+  addresses Address[]
+
+  @@index([hubId])
+}
+
+model Hub {
+  id        String   @id @default(cuid())
+  name      String
+  managerId String
+  manager   User     @relation(fields: [managerId], references: [id])
+  lat       Float
+  lng       Float
+  createdAt DateTime @default(now())
+
+  zones Zone[]
+
+  @@index([managerId])
+}
+
+// ---------------------------------------------------------------------------
+// Catalog & pricing config
+// ---------------------------------------------------------------------------
+
+model ServiceCatalogItem {
+  id                      String      @id @default(cuid())
+  name                    String
+  tier                    ServiceTier
+  description             String      @default("")
+  durationMinutes         Int
+  inclusions              String[]
+  samplePhotoStorageKeys  String[]
+  basePriceHatchbackPaise Int
+  basePriceSedanPaise     Int
+  basePriceSuvPaise       Int
+  basePriceLuxuryPaise    Int
+  active                  Boolean     @default(true)
+  createdAt               DateTime    @default(now())
+
+  bookings               Booking[]
+  checklistTemplates     ChecklistTemplate[]
+  additionalWorkRequests AdditionalWorkRequest[]
+}
+
+model AddOn {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  pricePaise  Int
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+}
+
+// Single-table representation of the PriceRule discriminated union
+// (`@sayyed/types` PriceRuleSchema). Per-kind fields are nullable; the
+// cross-field invariants are enforced by Zod at the application boundary.
+model PriceRule {
+  id             String        @id @default(cuid())
+  kind           PriceRuleKind
+  zoneId         String?
+  amountPaise    Int?
+  appliesFrom    DateTime?
+  appliesTo      DateTime?
+  code           String?       @unique
+  percentOff     Float?
+  amountOffPaise Int?
+  expiresAt      DateTime?
+  maxRedemptions Int?
+  planId         String?
+  active         Boolean       @default(true)
+  createdAt      DateTime      @default(now())
+
+  @@index([kind])
+  @@index([zoneId])
+}
+
+// ---------------------------------------------------------------------------
+// Booking & job execution
+// ---------------------------------------------------------------------------
+
+model Booking {
+  id            String             @id @default(cuid())
+  customerId    String
+  customer      User               @relation(fields: [customerId], references: [id])
+  vehicleId     String
+  vehicle       Vehicle            @relation(fields: [vehicleId], references: [id])
+  addressId     String
+  address       Address            @relation(fields: [addressId], references: [id])
+  serviceItemId String
+  serviceItem   ServiceCatalogItem @relation(fields: [serviceItemId], references: [id])
+  addOnIds      String[]
+  slotStartsAt  DateTime
+  slotEndsAt    DateTime
+  status        BookingStatus
+  // Correlates to the Pricing Engine result that produced totalPaise (NN #3).
+  priceTraceId  String
+  totalPaise    Int
+  promoCode     String?
+  paymentId     String?
+  createdAt     DateTime           @default(now())
+
+  job      Job?
+  payments Payment[]
+  invoice  Invoice?
+
+  @@index([customerId])
+  @@index([status])
+  @@index([slotStartsAt])
+}
+
+model Job {
+  id                    String    @id @default(cuid())
+  bookingId             String    @unique
+  booking               Booking   @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  workerId              String?
+  worker                User?     @relation(fields: [workerId], references: [id])
+  status                JobStatus
+  enRouteAt             DateTime?
+  arrivedAt             DateTime?
+  startedAt             DateTime?
+  completedAt           DateTime?
+  beforePhotoIds        String[]
+  afterPhotoIds         String[]
+  checklistCompletionId String?
+  durationMinutes       Int?
+  // Pre-existing damage noted on arrival — liability protection (PRD §8.6, §16).
+  conditionReport       String?
+
+  photos                 PhotoAsset[]
+  checklistCompletion    ChecklistCompletion?
+  additionalWorkRequests AdditionalWorkRequest[]
+
+  @@index([workerId])
+  @@index([status])
+}
+
+model ChecklistTemplate {
+  id            String             @id @default(cuid())
+  serviceItemId String
+  serviceItem   ServiceCatalogItem @relation(fields: [serviceItemId], references: [id])
+  version       Int                @default(1)
+  steps         Json
+
+  completions ChecklistCompletion[]
+
+  @@unique([serviceItemId, version])
+}
+
+model ChecklistCompletion {
+  id                String            @id @default(cuid())
+  jobId             String            @unique
+  job               Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  templateId        String
+  template          ChecklistTemplate @relation(fields: [templateId], references: [id])
+  completedStepKeys String[]
+  completedAt       DateTime?
+}
+
+model PhotoAsset {
+  id         String     @id @default(cuid())
+  jobId      String
+  job        Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  kind       PhotoKind
+  angle      PhotoAngle
+  storageKey String
+  // Content hash — DB-level idempotency key so a retried upload never duplicates.
+  sha256     String
+  capturedAt DateTime
+  uploadedAt DateTime?
+
+  @@unique([jobId, sha256])
+  @@index([jobId, kind])
+}
+
+model AdditionalWorkRequest {
+  id                      String               @id @default(cuid())
+  jobId                   String
+  job                     Job                  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  catalogItemId           String?
+  catalogItem             ServiceCatalogItem?  @relation(fields: [catalogItemId], references: [id])
+  customDescription       String?
+  quotedPricePaise        Int
+  photoIds                String[]
+  status                  AdditionalWorkStatus
+  requiresManagerApproval Boolean              @default(false)
+  managerApprovedById     String?
+  managerApprovedBy       User?                @relation(fields: [managerApprovedById], references: [id])
+  customerRespondedAt     DateTime?
+  expiresAt               DateTime
+  createdAt               DateTime             @default(now())
+
+  @@index([jobId])
+  @@index([status])
+}
+
+// ---------------------------------------------------------------------------
+// Billing
+// ---------------------------------------------------------------------------
+
+model Payment {
+  id                String          @id @default(cuid())
+  bookingId         String
+  booking           Booking         @relation(fields: [bookingId], references: [id])
+  provider          PaymentProvider @default(RAZORPAY)
+  providerPaymentId String?         @unique
+  amountPaise       Int
+  status            PaymentStatus
+  method            String?
+  capturedAt        DateTime?
+  refundedPaise     Int             @default(0)
+  createdAt         DateTime        @default(now())
+
+  @@index([bookingId])
+  @@index([status])
+}
+
+model Invoice {
+  id            String   @id @default(cuid())
+  bookingId     String   @unique
+  booking       Booking  @relation(fields: [bookingId], references: [id])
+  number        String   @unique
+  issuedAt      DateTime
+  lineItems     Json
+  totalPaise    Int
+  pdfStorageKey String?
+  createdAt     DateTime @default(now())
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
+
+// Phone-OTP challenge (PRD §8.1). `id` and the hashed code are generated by the
+// OTP core in `@sayyed/auth`; this is just the persistence for `OtpStore`.
+model OtpChallenge {
+  id        String   @id
+  phone     String
+  codeHash  String
+  createdAt DateTime
+  expiresAt DateTime
+  attempts  Int      @default(0)
+  consumed  Boolean  @default(false)
+
+  @@index([phone, createdAt])
+}

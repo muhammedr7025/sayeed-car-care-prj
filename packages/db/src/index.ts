@@ -1,0 +1,14 @@
+import { PrismaClient } from "@prisma/client";
+
+export { Prisma, PrismaClient } from "@prisma/client";
+export { createPrismaOtpStore, type OtpChallengeRow } from "./otp-store";
+
+const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };
+
+/** Process-wide singleton — prevents connection exhaustion under dev hot-reload.
+ *  No connection is opened until the first query. */
+export const prisma: PrismaClient = globalForPrisma.sayyedPrisma ?? new PrismaClient();
+
+if (process.env.NODE_ENV !== "production") {
+  globalForPrisma.sayyedPrisma = prisma;
+}

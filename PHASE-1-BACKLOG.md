@@ -1,0 +1,178 @@
+# Phase 1 MVP — Execution Backlog
+
+Every story below is a TDD slice: **write the failing test(s) that encode the
+acceptance criteria → get sign-off → implement → refactor**. Order respects
+dependencies. "Layer" says where the code lives.
+
+Status legend: ✅ done · 🟡 partial · ⬜ not started
+
+See [`BUILD-PLAN.md`](./BUILD-PLAN.md) for what is already built (Phase 0 + the
+first §8.1 slices). Canonical spec: [`PRD-Doorstep-Luxury-CarCare-Bengaluru.md`](./PRD-Doorstep-Luxury-CarCare-Bengaluru.md)
+and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-Prompt.md).
+
+---
+
+## 0. Infra prerequisites (unblock the DB-backed stories)
+
+| # | Item | Notes |
+|---|---|---|
+| INF-1 ⬜ | `docker compose up -d` + `pnpm --filter @sayyed/db db:migrate` — first migration from the committed schema | needed by every `*.repo.ts` / DB-backed procedure test that runs against a real DB |
+| INF-2 ⬜ | Transaction-rollback test harness — `withRollback(fn)` wrapping each integration test in a savepoint | `packages/db/src/testing.ts`; enables real-DB tests in CI (compose service in `ci.yml`) |
+| INF-3 ⬜ | Auth.js (NextAuth) config per portal — Credentials provider backed by `auth.verifyOtp`; session carries `role` + `zoneIds` | `apps/*/auth.ts`; `createBaseContext` reads the session to set `principal` |
+| INF-4 ⬜ | Razorpay test-mode keys in `.env` + `@sayyed/payments` package skeleton | `RAZORPAY_KEY_ID/SECRET` already stubbed in `.env.example` |
+| INF-5 ⬜ | Google Maps Platform key — Places, Geocoding, Distance Matrix | `apps/customer` address entry, zone/ETA |
+| INF-6 ⬜ | WhatsApp Business API creds + `@sayyed/notifications` skeleton — replace the dev `sendCode` logger | PRD §7.2, §8.11 |
+| INF-7 ⬜ | S3 / Cloudflare R2 bucket + signed-upload helper | `@sayyed/media`; worker before/after photos |
+| INF-8 ⬜ | MSW setup for app component/integration tests | `apps/*/test/msw.ts`; first needed by AUTH-2 |
+
+---
+
+## 1. Customer Portal (PRD §8)
+
+### §8.1 Onboarding & Account
+
+| # | Story | Depends on | Layer | Acceptance criteria (failing tests) |
+|---|---|---|---|---|
+| AUTH-1 ✅ | Phone-OTP core + `auth.requestOtp`/`verifyOtp` + Prisma `OtpStore` + `PhoneForm`/`OtpForm`/`OtpSignIn` | — | done — 20 component + 6 router + 12 core + 4 store tests |
+| AUTH-2 ⬜ | Connected `OtpSignIn` + `/sign-in` route | INF-8, tRPC-React provider | ui | provider renders; `OtpSignIn` bound to `auth.*` via a typed hook; MSW mocks the two calls; happy path + `TOO_MANY_REQUESTS` surface correctly; e2e: "unknown phone signs in and lands on an empty dashboard" |
+| AUTH-3 ⬜ | Auth.js session issuance on verify | INF-3 | api/app | `verifyOtp` success → NextAuth Credentials sign-in → session cookie set; `createBaseContext` populates `principal` from it; protected procedure rejects an anonymous call, accepts a signed-in one |
+| AUTH-4 ⬜ | Optional Google/Apple social login | INF-3 | app | provider buttons render; a linked account resolves to the same `User` by verified email; test the account-link branch |
+| PROF-1 ⬜ | Profile (name, email opt.) — `profile.get` / `profile.update` | AUTH-3 | api+db+ui | `profile.update` validates via `UserSchema` subset; email uniqueness enforced; component: dirty-state, save, error |
+| VEH-1 ⬜ | Multi-vehicle garage — `vehicle.list` / `vehicle.add` / `vehicle.remove` | AUTH-3, INF-1 | api+db+ui | `VehicleRepo` port (in-memory for unit tests, Prisma impl); `vehicle.add` validates via `VehicleSchema`, rejects a duplicate plate per owner, caps at N vehicles; `vehicle.remove` only the owner's; `VehicleForm` (make/model/variant searchable, plate optional, fuel type, photos) + `VehicleList` — RTL + axe; e2e: "customer adds a luxury SUV, sees it in the garage" |
+
+### §8.2 Location & Serviceability
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| LOC-1 ⬜ | Zone geofence engine — `pointInZone(point, zone)` + `resolveZone(point, zones)` | — | new `@sayyed/geo` (pure) | ray-cast point-in-polygon; `resolveZone` returns the first active zone containing the point, or `null`; boundary + hole cases |
+| LOC-2 ⬜ | `address.create` with serviceability check | LOC-1, AUTH-3, INF-1, INF-5 | api+db | geocode (mocked in tests) → `resolveZone`; serviceable → `Address` with `zoneId`; unserviceable → `serviceability.waitlist` lead captured, `zoneId` null; `AddressSchema` validation |
+| LOC-3 ⬜ | Address UI — Google Places autocomplete + pinned map + society selector | LOC-2, INF-5 | ui | Places mocked; both paths (serviceable / unserviceable → waitlist CTA) as component tests; society-selected flow shows tower/flat/parking/gate fields; e2e both paths |
+| SOC-1 ⬜ | Society model + `society.list(zoneId)` (admin-onboarded, read here) | INF-1 | api+db | streamlined-flow flag; gate contact is a proxy token, never a number (contract test) |
+
+### §8.3 Service Catalog & Booking
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| CAT-1 ⬜ | `catalog.list` (filter by vehicle tier) + `catalog.get` | INF-1 | api+db | `ServiceCatalogItem` rows; filter returns only tier-eligible items; each item carries `basePriceBySegment`, `inclusions`, sample photos |
+| CAT-2 ⬜ | Catalog UI — tiered browse, add-on picker, tier badges, rich media | CAT-1 | ui | `ServiceCard`, `ServiceDetail`, `AddOnPicker` — token-driven, re-themeable; RTL + axe |
+| SLOT-1 ⬜ | `slots.available(zoneId, serviceId, date)` consuming `@sayyed/slot-availability` | INF-1, CAT-1 | api+db | computes worker capacity for the zone/day; returns bookable slots with `peakSlot` flags; past/unavailable slots excluded; min-lead-time honored |
+| SLOT-2 ⬜ | `SlotPicker` component | SLOT-1 | ui | disables past/unavailable; surcharge shown transparently on peak slots; RTL + axe |
+| PRICE-1 ⬜ | `PriceBreakdown` component consuming `pricing.quote` | CAT-2, SLOT-2 | ui | renders base + add-ons + surcharges − discounts = total, each a line; **asserts the component never computes a number itself** (only renders the engine's output); promo-code entry → re-quote |
+| BOOK-1 ⬜ | `booking.createDraft` / `booking.confirm` using `@sayyed/booking-engine` + `@sayyed/slot-availability` | LOC-2, SLOT-1, PRICE-1, INF-1 | api+db | draft persists `priceTraceId` + `totalPaise` from `pricing.quote`; `confirm` runs `assertSlotBookable` and `assertBookingTransitionAllowed`; double-booking rejected at the data layer; outside-zone rejected; min-lead-time enforced |
+| BOOK-2 ⬜ | Booking flow UI (catalog → slot → summary → confirm) | BOOK-1, PAY-1 | ui | e2e: "customer books a ceramic coating end-to-end and sees confirmation"; conflicting-slot attempt shows a clear error |
+
+### §8.4 Payments
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| PAY-1 ⬜ | `@sayyed/payments` — Razorpay order create / verify-signature / refund | INF-4 | new pkg | pure signature verification unit test (HMAC); order-create maps `totalPaise`; **webhook idempotency**: a replayed `payment.captured` event does not double-confirm (dedupe by event id) |
+| PAY-2 ⬜ | `payment.createOrder` / webhook route `/api/webhooks/razorpay` | PAY-1, BOOK-1 | api+app | webhook verifies signature, is idempotent, drives `PENDING_PAYMENT → CONFIRMED`; failed payment leaves the booking in `PENDING_PAYMENT` |
+| PAY-3 ⬜ | Checkout UI — Razorpay widget, pay-now vs pay-after toggle (admin-configurable), saved tokenized methods, wallet application | PAY-2 | ui | e2e including a simulated gateway failure + retry |
+
+### §8.6 Live Tracking & Service Execution (MVP: stepper, no map)
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| TRK-1 🟡 | `StatusStepper` wired to a booking's live status | `StatusStepper` ✅ | ui | component exists; wire to `booking.get` + a realtime/poll subscription; renders the correct step for each `JobStatus`; before-photo set appears to the customer once uploaded |
+| TRK-2 ⬜ | `booking.get` returns status + before/after photo URLs (signed, read-only) | BOOK-1, INF-7 | api+db | photos scoped to the booking's owner; worker identity on the card is masked (contract test) |
+
+### §8.7 On-Site Additional Work Approval
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| AWR-1 ⬜ | `additionalWork.raise` (worker) / `additionalWork.respond` (customer) | JOB-3, INF-1 | api+db | `AdditionalWorkRequestSchema` validation; `respond` gates `ADDITIONAL_WORK → IN_PROGRESS` server-side; auto-decline after configurable timeout; over-threshold custom quote requires manager approval |
+| AWR-2 ⬜ | Customer approve/decline UI (push → screen) | AWR-1 | ui | shows photo evidence + price before approval; both paths + timeout as component tests |
+
+### §8.8 Payment Completion, Tipping, Invoicing
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| INV-1 ⬜ | GST invoice generator — line-item + CGST/SGST/IGST computation per service category | BOOK-1 | new `@sayyed/invoicing` (pure) | explicit unit tests per tax rate; output validates against `InvoiceSchema` (lines reconcile to total) |
+| INV-2 ⬜ | `invoice.forBooking` → PDF (stored) + email | INV-1, INF-7 | api | PDF generated on job completion; downloadable + emailed; saved to vehicle history |
+| TIP-1 ⬜ | Tip capture (preset + custom) at completion | PAY-2 | api+ui | tip is a separate payment line; optional; test zero-tip and custom-tip |
+
+### §8.9 / §8.10 / §8.11 (MVP subset)
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| HIST-1 ⬜ | Per-vehicle service history timeline + "next service due" | BOOK-1, INV-2 | api+ui | aggregation query; cadence-based reminder logic unit-tested |
+| RATE-1 ⬜ | `review.submit` (one per completed booking) + tags | BOOK-1 | api+db+ui | duplicate submission rejected; rating aggregates onto the worker profile |
+| NOTIF-1 ⬜ | Notification triggers wired to the booking state machine (confirm + completion for MVP; rest stubbed) | INF-6 | api | each trigger fires **exactly once** per state transition (idempotency test); WhatsApp + email for MVP, SMS/push stubbed but trigger-tested |
+
+---
+
+## 2. Worker Portal (PRD §9)
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| WKR-1 ⬜ | Admin-provisioned OTP login + geofenced shift check-in (selfie) | AUTH-3, INF-3 | api+app | **no public signup route** for `worker` (assert 403/404); shift check-in geofenced, timestamp + selfie stored |
+| JOB-1 ⬜ | `job.queue` for today (masked customer data) | INF-1, INF-3 | api+db | job cards use `WorkerJobCard` (no phone field); every response through `assertNoRawCustomerPhone`; sequenced by route order |
+| JOB-2 ⬜ | Navigation deep-link + `ARRIVED` via geofence | JOB-1, LOC-1 | api+ui | `EN_ROUTE → ARRIVED` only inside the geofence; out-of-order transition rejected server-side |
+| JOB-3 ⬜ | **Mandatory before-photo capture** — cannot pass `ARRIVED` without the full set | JOB-2, INF-7 | api+ui | `job.transition` to `IN_PROGRESS` rejected (`BEFORE_PHOTOS_INCOMPLETE`) until every required angle is persisted; **rejected even when the client sends a forged "photosComplete" flag**; signed upload; retried upload is idempotent (no duplicate `PhotoAsset`) — the `@@unique([jobId, sha256])` constraint |
+| JOB-4 ⬜ | Digital checklist per service type + per-job timer | JOB-3, INF-1 | api+ui | `ChecklistTemplate` fetch, completion persistence, partial-completion guard; timer feeds `Job.durationMinutes` |
+| JOB-5 ⬜ | Completion & handover — mandatory after-photos (mirrored angles), sign-off (signature or OTP), triggers report + invoice + notification | JOB-4, INV-2, NOTIF-1 | api+ui | after-photos server-enforced like before-photos; `IN_PROGRESS/ADDITIONAL_WORK → COMPLETED` only with them; customer-absent → OTP confirmation path |
+| JOB-6 ⬜ | Offline resilience (PWA) | JOB-1..5 | app | service worker caches job cards + checklists; actions queue offline and replay on reconnect; photo uploads retry-safe (idempotent) — Playwright `context.setOffline` test |
+| WKR-2 ⬜ | Inventory-light — consumable usage log per job | JOB-4 | api+ui | usage recorded, feeds manager restock alerts |
+| WKR-3 ⬜ | All worker-portal strings via i18n (en/kn/hi) | i18n ✅ | app | `react/jsx-no-literals` gate already enforces; add the new keys to all three locales (parity test) |
+
+---
+
+## 3. Manager Portal (PRD §10, MVP subset)
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| MGR-1 ⬜ | Zone dashboard aggregation — `manager.dashboard(zoneId)` | JOB-1, INF-1, INF-3 | api+db | today's bookings, jobs in progress, completed vs pending, SLA breaches (late arrivals), open escalations; **manager scoped to their `zoneIds`** (`assertZoneAccess`) — cross-zone request rejected |
+| MGR-2 ⬜ | Manual dispatch — `dispatch.assign` / `dispatch.reassign` (override of `@sayyed/dispatch-engine`) | MGR-1 | api+ui | reassign mid-flow; both worker apps + the customer stepper reflect it near-real-time; cancellation/no-show → reassign or trigger refund |
+| MGR-3 ⬜ | QC review queue — flagged jobs' before/after photos + checklist; coaching notes on the worker profile | JOB-5, MGR-1 | api+ui | flag sources: low rating / complaint / random sample; e2e: "manager reviews a flagged job's photos and adds a coaching note" |
+| MGR-4 ⬜ | Kanban job board by status | MGR-1 | ui | column per `JobStatus`; drag = `dispatch.reassign`; RTL |
+
+---
+
+## 4. Admin Portal (PRD §11, MVP subset)
+
+| # | Story | Depends on | Layer | Acceptance criteria |
+|---|---|---|---|---|
+| ADM-1 ⬜ | Service catalog CRUD — tiers, add-ons, **vehicle-segment price matrix** | INF-1, INF-3 | api+ui | `ServiceCatalogItem`/`AddOn` CRUD; admin-only (customer/worker/manager tokens rejected); **a price change is immediately reflected in a `pricing.quote` result** (no stale cache) — integration test |
+| ADM-2 ⬜ | Dynamic pricing rules — zone surcharge, peak-slot surcharge, promo/referral values | ADM-1 | api+ui | `PriceRule` CRUD feeding the Pricing Engine; a promo with neither `percentOff` nor `amountOffPaise` rejected; **audit-log entry** for every price change |
+| ADM-3 ⬜ | Upsell catalog — what workers may offer, price bands | ADM-1 | api+ui | bands enforced when a worker raises an `AdditionalWorkRequest` (over-band → manager approval) |
+| ADM-4 ⬜ | Zone & society setup — define geofenced zones, assign managers to hubs, bulk society import | LOC-1, INF-3 | api+ui | **a new city's zone can be created without a code deploy** (config-driven); e2e: "admin creates a zone + society, a customer in that society can book" |
+| ADM-5 ⬜ | Basic revenue dashboard — by zone / service type | BOOK-1, PAY-2 | api+ui | aggregation query tested with fixture data |
+| ADM-6 ⬜ | RBAC admin — create manager/admin accounts, assign zones; audit log of role changes + threshold refunds | INF-3 | api+ui | uses `@sayyed/auth`; audit-log entries asserted |
+
+---
+
+## 5. NFR gates still pending (build prompt §4)
+
+| # | Gate | How |
+|---|---|---|
+| NFR-1 ✅ | TDD loop · a11y (axe) · worker i18n gate · portal separation · pricing single-source · worker phone-masking · card-number scan · no-mutable-state · prisma-validate | in `ci.yml` / `check:quality` / component tests |
+| NFR-2 ⬜ | Lighthouse CI perf budget — Customer Portal booking flow interactive < 2.5s on simulated 4G | `@lhci/cli` job against a preview deploy |
+| NFR-3 ⬜ | Load test — `booking.confirm` + Razorpay webhook; document thresholds; regression test any bottleneck | k6 / Artillery job |
+| NFR-4 ⬜ | PII-at-rest — schema-level check that PII columns are encrypted; DPDP retention — scheduled purge job + a test that old PII is removed per policy | `packages/db` + a cron |
+| NFR-5 ⬜ | Availability — synthetic uptime monitoring on booking/payment paths (99.9% target), alert thresholds | ops, post-launch |
+
+---
+
+## 6. Phase 2 / Phase 3 (outline only — not scoped here)
+
+**Phase 2:** live GPS tracking · full WhatsApp notification suite (idempotent) ·
+subscriptions + UPI Autopay · wallet/credit ledger (derived balance, never a
+mutable field) · referral program (self-referral guard) · route optimization ·
+staff performance analytics · inventory engine · payroll integration · marketing
+campaign tools · cohort/retention analytics · auto-dispatch algorithm.
+
+**Phase 3:** demand forecasting (locked I/O contract) · dynamic-pricing
+refinement (Phase 0 rules must still pass) · damage-claim/insurance workflow
+(linked to before/after `PhotoAsset`, audit-logged) · NPS · PWA installability ·
+multi-city playbook · native Flutter apps (ROI-gated, PRD §17.6 — see the build
+prompt's Flutter addendum).
+
+---
+
+## Suggested execution order
+
+INF-1 → INF-3 → AUTH-2 → AUTH-3 → VEH-1 → CAT-1 → CAT-2 → LOC-1 → LOC-2 → LOC-3
+→ SLOT-1 → SLOT-2 → PRICE-1 → PAY-1 → PAY-2 → BOOK-1 → BOOK-2 → (pilot-bookable)
+→ JOB-1 → JOB-2 → JOB-3 → JOB-4 → JOB-5 → INV-1 → INV-2 → MGR-1 → MGR-2 → MGR-3
+→ ADM-1 → ADM-2 → ADM-4 → ADM-5 → JOB-6 → AWR-1/2 → HIST-1 → RATE-1 → NOTIF-1
+→ NFR-2/3/4.

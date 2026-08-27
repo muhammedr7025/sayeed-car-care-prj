@@ -1,0 +1,85 @@
+/**
+ * Shared domain vocabulary for all four portals.
+ * Derived from PRD §6 (pricing model), §8.6 (status stepper), §9.2 (before-photos),
+ * §7.3 / §11.6 (RBAC roles) and §18 (data entities).
+ *
+ * Keep this package free of runtime/feature logic — it is the type contract only.
+ */
+
+export const VEHICLE_SEGMENTS = ["HATCHBACK", "SEDAN", "SUV", "LUXURY"] as const;
+export type VehicleSegment = (typeof VEHICLE_SEGMENTS)[number];
+
+export const ROLES = ["customer", "worker", "manager", "admin", "super_admin"] as const;
+export type Role = (typeof ROLES)[number];
+
+/**
+ * Job execution status stepper (PRD §8.6).
+ * The transition ARRIVED → IN_PROGRESS is the one gated by the mandatory
+ * before-photo rule (PRD §9.2, §13; non-negotiable #2).
+ */
+export const JOB_STATUSES = [
+  "ASSIGNED",
+  "EN_ROUTE",
+  "ARRIVED",
+  "IN_PROGRESS",
+  "ADDITIONAL_WORK",
+  "COMPLETED",
+] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
+
+/**
+ * Guided multi-angle before-photo set (PRD §9.2).
+ * A job cannot progress past ARRIVED until every required angle is captured.
+ */
+export const BEFORE_PHOTO_ANGLES = [
+  "FRONT",
+  "REAR",
+  "LEFT",
+  "RIGHT",
+  "INTERIOR_FRONT",
+  "INTERIOR_REAR",
+  "ODOMETER",
+  "EXISTING_DAMAGE",
+] as const;
+export type BeforePhotoAngle = (typeof BEFORE_PHOTO_ANGLES)[number];
+
+/** Angles that must be present before ARRIVED → IN_PROGRESS is allowed. */
+export const REQUIRED_BEFORE_PHOTO_ANGLES: readonly BeforePhotoAngle[] = [
+  "FRONT",
+  "REAR",
+  "LEFT",
+  "RIGHT",
+  "INTERIOR_FRONT",
+] as const;
+
+/**
+ * Booking lifecycle (PRD §5, §12). Distinct from JOB_STATUSES — a Booking is
+ * IN_SERVICE while its Job walks the job execution stepper.
+ */
+export const BOOKING_STATUSES = [
+  "DRAFT",
+  "PENDING_PAYMENT",
+  "CONFIRMED",
+  "WORKER_ASSIGNED",
+  "IN_SERVICE",
+  "COMPLETED",
+  "CANCELLED",
+  "NO_SHOW",
+] as const;
+export type BookingStatus = (typeof BOOKING_STATUSES)[number];
+
+/** Vehicle fuel type (PRD §8.1 — gates EV-specific care add-ons later). */
+export const FUEL_TYPES = ["PETROL", "DIESEL", "EV", "HYBRID", "CNG"] as const;
+export type FuelType = (typeof FUEL_TYPES)[number];
+
+/** Service catalog tiers (PRD §8.3). */
+export const SERVICE_TIERS = [
+  "EXPRESS_WASH",
+  "PREMIUM_WASH",
+  "INTERIOR_DETAILING",
+  "FULL_DETAILING",
+  "CERAMIC_COATING",
+  "PPF_LEADGEN",
+  "MAINTENANCE_PLAN",
+] as const;
+export type ServiceTier = (typeof SERVICE_TIERS)[number];

@@ -1,0 +1,75 @@
+import { z } from "zod";
+import { IdSchema, IsoDateTimeSchema, PaiseSchema } from "../primitives";
+import { ServiceTierSchema, bySegment } from "../schemas/enums";
+
+/** PRD §18 `ServiceCatalogItem` (PRD §8.3, §11.1). */
+export const ServiceCatalogItemSchema = z.object({
+  id: IdSchema,
+  name: z.string().min(1),
+  tier: ServiceTierSchema,
+  description: z.string().max(4000).default(""),
+  durationMinutes: z.number().int().positive(),
+  inclusions: z.array(z.string().min(1)).default([]),
+  samplePhotoStorageKeys: z.array(z.string().min(1)).default([]),
+  /** Base price per vehicle segment, in paise (PRD §6, §11.1). All four segments
+   *  must be present — the Pricing Engine multiplies this by the segment factor. */
+  basePriceBySegment: bySegment(PaiseSchema),
+  active: z.boolean().default(true),
+  createdAt: IsoDateTimeSchema,
+});
+export type ServiceCatalogItem = z.infer<typeof ServiceCatalogItemSchema>;
+
+/** PRD §18 `AddOn` (PRD §8.3). Additive line in the Pricing Engine. */
+export const AddOnSchema = z.object({
+  id: IdSchema,
+  name: z.string().min(1),
+  description: z.string().max(2000).default(""),
+  pricePaise: PaiseSchema,
+  active: z.boolean().default(true),
+  createdAt: IsoDateTimeSchema,
+});
+export type AddOn = z.infer<typeof AddOnSchema>;
+
+/** PRD §18 `PriceRule` (PRD §11.1). The dynamic-pricing config the Pricing
+ *  Engine consumes — surcharges and discounts, each itemised separately. */
+export const PriceRuleSchema = z.discriminatedUnion("kind", [
+  z.object({
+    kind: z.literal("ZONE_SURCHARGE"),
+    id: IdSchema,
+    zoneId: IdSchema,
+    amountPaise: PaiseSchema,
+    active: z.boolean().default(true),
+  }),
+  z.object({
+    kind: z.literal("PEAK_SLOT_SURCHARGE"),
+    id: IdSchema,
+    amountPaise: PaiseSchema,
+    appliesFrom: IsoDateTimeSchema,
+    appliesTo: IsoDateTimeSchema,
+    active: z.boolean().default(true),
+  }),
+  z.object({
+    kind: z.literal("PROMO"),
+    id: IdSchema,
+    code: z.string().min(3).max(32),
+    percentOff: z.number().gt(0).lte(100).optional(),
+    amountOffPaise: PaiseSchema.optional(),
+    expiresAt: IsoDateTimeSchema,
+    maxRedemptions: z.number().int().positive().optional(),
+    active: z.boolean().default(true),
+  }),
+  z.object({
+    kind: z.literal("REFERRAL_CREDIT"),
+    id: IdSchema,
+    amountPaise: PaiseSchema,
+    active: z.boolean().default(true),
+  }),
+  z.object({
+    kind: z.literal("SUBSCRIPTION_DISCOUNT"),
+    id: IdSchema,
+    planId: IdSchema,
+    percentOff: z.number().gt(0).lte(100),
+    active: z.boolean().default(true),
+  }),
+]);
+export type PriceRule = z.infer<typeof PriceRuleSchema>;

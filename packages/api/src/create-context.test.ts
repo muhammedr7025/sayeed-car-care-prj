@@ -1,0 +1,13 @@
+import { describe, it, expect } from "vitest";
+import { createBaseContext } from "./create-context";
+
+describe("createBaseContext", () => {
+  it("builds a context with a prisma-backed OTP store and no principal yet", () => {
+    const ctx = createBaseContext();
+    expect(ctx.principal).toBeNull();
+    expect(ctx.prisma).toBeTruthy();
+    expect(typeof ctx.otp?.now()).toBe("number");
+    expect(typeof ctx.otp?.store.get).toBe("function");
+    expect(typeof ctx.otp?.sendCode).toBe("function");
+  });
+});

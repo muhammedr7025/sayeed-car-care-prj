@@ -1,0 +1,13 @@
+{
+  "appTitle": "Sayyed Car Care — Detailer App",
+  "home.subtitle": "Your job queue for today. Works offline in basements — uploads sync when you get signal.",
+  "home.startNextJob": "Start next job",
+  "job.arrived": "Arrived",
+  "job.startJob": "Start job",
+  "job.beforePhotos": "Before photos",
+  "job.beforePhotosIncomplete": "Capture every required angle before you can start the job",
+  "job.checklist": "Checklist",
+  "job.requestAdditionalWork": "Request additional work",
+  "job.afterPhotos": "After photos",
+  "job.complete": "Complete job"
+}

@@ -1,0 +1,27 @@
+:root {
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--scc-color-bg);
+  color: var(--scc-color-text);
+  font-family: var(--scc-font-family-sans);
+  line-height: var(--scc-font-leading-normal);
+}
+
+/* Mobile-only, large touch targets for gloved / wet hands (PRD §9). */
+.portal {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: var(--scc-space-5) var(--scc-space-4);
+}
+
+.scc-btn {
+  min-height: 48px;
+  padding-block: var(--scc-space-4);
+}

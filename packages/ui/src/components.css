@@ -1,0 +1,63 @@
+/* Component styles — consume design tokens only (var(--scc-*)). Reskin by
+ * editing tokens/design-tokens.json and running `pnpm --filter @sayyed/ui build:tokens`. */
+
+.scc-btn {
+  font: inherit;
+  font-weight: var(--scc-font-weight-medium);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--scc-space-2);
+  padding: var(--scc-space-3) var(--scc-space-5);
+  border-radius: var(--scc-radius-pill);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--scc-motion-duration-fast) var(--scc-motion-easing-standard),
+    color var(--scc-motion-duration-fast) var(--scc-motion-easing-standard);
+}
+.scc-btn--primary {
+  background: var(--scc-color-primary);
+  color: var(--scc-color-primary-contrast);
+}
+.scc-btn--secondary {
+  background: var(--scc-color-surface);
+  color: var(--scc-color-text);
+  border-color: var(--scc-color-border);
+}
+.scc-btn--ghost {
+  background: transparent;
+  color: var(--scc-color-text);
+}
+.scc-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.scc-card {
+  background: var(--scc-color-surface-raised);
+  border: 1px solid var(--scc-color-border);
+  border-radius: var(--scc-radius-lg);
+  padding: var(--scc-space-5);
+  box-shadow: var(--scc-shadow-sm);
+}
+
+.scc-stepper {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--scc-space-3);
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.scc-stepper__step {
+  color: var(--scc-color-text-muted);
+  font-size: var(--scc-font-size-sm);
+}
+.scc-stepper__step.is-complete {
+  color: var(--scc-color-text);
+}
+.scc-stepper__step.is-current {
+  color: var(--scc-color-accent);
+  font-weight: var(--scc-font-weight-bold);
+}
