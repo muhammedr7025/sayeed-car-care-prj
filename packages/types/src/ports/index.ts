@@ -6,3 +6,4 @@ export * from "./booking-repo";
 export * from "./payment";
 export * from "./zone-repo";
 export * from "./waitlist-repo";
+export * from "./society-repo";

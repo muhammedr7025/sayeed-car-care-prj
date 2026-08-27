@@ -9,6 +9,7 @@ import { slotsRouter } from "./slots";
 import { bookingRouter } from "./booking";
 import { paymentRouter } from "./payment";
 import { addressRouter } from "./address";
+import { societyRouter } from "./society";
 
 export const appRouter = router({
   auth: authRouter,
@@ -21,6 +22,7 @@ export const appRouter = router({
   booking: bookingRouter,
   payment: paymentRouter,
   address: addressRouter,
+  society: societyRouter,
 });
 
 export type AppRouter = typeof appRouter;

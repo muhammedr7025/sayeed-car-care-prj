@@ -13,6 +13,7 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.booking.getById).toBe("function");
     expect(typeof ctx.repos?.zone.list).toBe("function");
     expect(typeof ctx.repos?.waitlist.addLead).toBe("function");
+    expect(typeof ctx.repos?.society.listByZone).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");
   });
 });

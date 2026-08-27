@@ -9,6 +9,7 @@ import {
   createPrismaProcessedEventStore,
   createPrismaZoneRepo,
   createPrismaWaitlistRepo,
+  createPrismaSocietyRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices } from "./context";
 import type { Repos } from "./repos";
@@ -36,6 +37,7 @@ export function createBaseContext(_req?: Request): Context {
     booking: createPrismaBookingRepo(prisma),
     zone: createPrismaZoneRepo(prisma),
     waitlist: createPrismaWaitlistRepo(prisma),
+    society: createPrismaSocietyRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

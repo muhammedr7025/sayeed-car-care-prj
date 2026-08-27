@@ -10,6 +10,7 @@ export { createPrismaBookingRepo } from "./booking-repo";
 export { createPrismaProcessedEventStore } from "./webhook-events-repo";
 export { createPrismaZoneRepo } from "./zone-repo";
 export { createPrismaWaitlistRepo } from "./waitlist-repo";
+export { createPrismaSocietyRepo } from "./society-repo";
 export { withRollback } from "./testing";
 
 const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };
