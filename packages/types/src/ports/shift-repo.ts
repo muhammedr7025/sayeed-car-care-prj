@@ -10,4 +10,7 @@ export interface NewShiftCheckIn {
 
 export interface ShiftRepo {
   checkIn(input: NewShiftCheckIn): Promise<ShiftCheckIn>;
+  /** The worker's currently open (checked-in, not yet checked-out) shift, if any. */
+  findOpenShift(workerId: string): Promise<ShiftCheckIn | null>;
+  checkOut(shiftId: string, checkedOutAtIso: string): Promise<ShiftCheckIn>;
 }

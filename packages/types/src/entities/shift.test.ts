@@ -23,4 +23,13 @@ describe("ShiftCheckInSchema", () => {
   it("rejects a malformed geo point", () => {
     expect(() => ShiftCheckInSchema.parse({ ...valid, geo: { lat: 200, lng: 77.59 } })).toThrow();
   });
+
+  it("checkedOutAt is optional — unset while the shift is open", () => {
+    expect(ShiftCheckInSchema.parse(valid).checkedOutAt).toBeUndefined();
+  });
+
+  it("accepts a closed shift with checkedOutAt set", () => {
+    const closed = { ...valid, checkedOutAt: "2026-08-27T13:30:00Z" };
+    expect(ShiftCheckInSchema.parse(closed).checkedOutAt).toBe("2026-08-27T13:30:00Z");
+  });
 });

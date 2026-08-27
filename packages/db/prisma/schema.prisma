@@ -230,18 +230,20 @@ model Hub {
   @@index([managerId])
 }
 
-/** Daily shift check-in (PRD §9.1; WKR-1 — MVP subset: check-in only). */
+/** Daily shift check-in/check-out (PRD §9.1; WKR-1). Open while `checkedOutAt`
+ *  is null. */
 model Shift {
-  id               String   @id @default(cuid())
+  id               String    @id @default(cuid())
   workerId         String
-  worker           User     @relation(fields: [workerId], references: [id], onDelete: Cascade)
+  worker           User      @relation(fields: [workerId], references: [id], onDelete: Cascade)
   hubId            String
-  hub              Hub      @relation(fields: [hubId], references: [id])
-  checkedInAt      DateTime @default(now())
+  hub              Hub       @relation(fields: [hubId], references: [id])
+  checkedInAt      DateTime  @default(now())
+  checkedOutAt     DateTime?
   lat              Float
   lng              Float
   selfieStorageKey String
-  createdAt        DateTime @default(now())
+  createdAt        DateTime  @default(now())
 
   @@index([workerId])
   @@index([hubId])

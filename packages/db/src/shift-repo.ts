@@ -7,6 +7,7 @@ function fromRow(row: PrismaShift): ShiftCheckIn {
     workerId: row.workerId,
     hubId: row.hubId,
     checkedInAt: row.checkedInAt.toISOString(),
+    ...(row.checkedOutAt ? { checkedOutAt: row.checkedOutAt.toISOString() } : {}),
     geo: { lat: row.lat, lng: row.lng },
     selfieStorageKey: row.selfieStorageKey,
     createdAt: row.createdAt.toISOString(),
@@ -26,6 +27,21 @@ export function createPrismaShiftRepo(prisma: PrismaClient): ShiftRepo {
             lng: input.geo.lng,
             selfieStorageKey: input.selfieStorageKey,
           },
+        })
+      );
+    },
+    async findOpenShift(workerId) {
+      const row = await prisma.shift.findFirst({
+        where: { workerId, checkedOutAt: null },
+        orderBy: { checkedInAt: "desc" },
+      });
+      return row ? fromRow(row) : null;
+    },
+    async checkOut(shiftId, checkedOutAtIso) {
+      return fromRow(
+        await prisma.shift.update({
+          where: { id: shiftId },
+          data: { checkedOutAt: new Date(checkedOutAtIso) },
         })
       );
     },

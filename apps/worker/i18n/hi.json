@@ -44,5 +44,13 @@
   "jobs.loadError": "आपके काम लोड नहीं हो सके। कृपया फिर से प्रयास करें।",
   "jobs.empty": "अभी तक कोई काम सौंपा नहीं गया है।",
   "jobs.navigate": "दिशा-निर्देश",
-  "jobs.call": "कॉल करें"
+  "jobs.call": "कॉल करें",
+  "checkIn.statusLoading": "आपकी शिफ्ट की स्थिति जांची जा रही है…",
+  "checkIn.statusError": "आपकी शिफ्ट की स्थिति जांची नहीं जा सकी। कृपया फिर से प्रयास करें।",
+  "checkIn.onShift": "आप शिफ्ट पर हैं",
+  "checkOut.locate": "मेरा स्थान प्राप्त करें",
+  "checkOut.locating": "स्थान खोजा जा रहा है…",
+  "checkOut.submit": "चेक आउट करें",
+  "checkOut.submitting": "चेक आउट हो रहा है…",
+  "checkOut.success": "चेक आउट हो गया — अगली शिफ्ट में मिलते हैं"
 }

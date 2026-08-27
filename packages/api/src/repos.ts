@@ -267,6 +267,17 @@ export function createInMemoryShiftRepo(seed: ShiftCheckIn[] = []): ShiftRepo & 
       checkIns.push(record);
       return record;
     },
+    async findOpenShift(workerId) {
+      const open = checkIns.filter((c) => c.workerId === workerId && !c.checkedOutAt);
+      return open[open.length - 1] ?? null;
+    },
+    async checkOut(shiftId, checkedOutAtIso) {
+      const index = checkIns.findIndex((c) => c.id === shiftId);
+      if (index === -1) throw new Error(`shift ${shiftId} not found`);
+      const updated = { ...checkIns[index], checkedOutAt: checkedOutAtIso } as ShiftCheckIn;
+      checkIns[index] = updated;
+      return updated;
+    },
   };
 }
 

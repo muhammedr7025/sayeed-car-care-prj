@@ -44,5 +44,13 @@
   "jobs.loadError": "Could not load your jobs. Please try again.",
   "jobs.empty": "No jobs assigned yet.",
   "jobs.navigate": "Navigate",
-  "jobs.call": "Call"
+  "jobs.call": "Call",
+  "checkIn.statusLoading": "Checking your shift status…",
+  "checkIn.statusError": "Could not check your shift status. Please try again.",
+  "checkIn.onShift": "You're on shift",
+  "checkOut.locate": "Get my location",
+  "checkOut.locating": "Locating…",
+  "checkOut.submit": "Check out",
+  "checkOut.submitting": "Checking out…",
+  "checkOut.success": "Checked out — see you next shift"
 }
