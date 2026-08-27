@@ -103,4 +103,26 @@ describe("GarageClient", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your vehicles/i);
   });
+
+  it("uploads a vehicle photo and refreshes the list (VEH-1)", async () => {
+    let vehicles: Vehicle[] = [bmw];
+    renderGarage((path, input) => {
+      if (path === "vehicle.list") return vehicles;
+      if (path === "vehicle.addPhoto") {
+        const { vehicleId, storageKey } = input as { vehicleId: string; storageKey: string };
+        vehicles = vehicles.map((v) =>
+          v.id === vehicleId ? { ...v, photoStorageKeys: [...v.photoStorageKeys, storageKey] } : v
+        );
+        return vehicles.find((v) => v.id === vehicleId);
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText(/BMW X5/);
+    fireEvent.change(screen.getByLabelText(/add photo/i), {
+      target: { files: [new File(["photo"], "front.jpg", { type: "image/jpeg" })] },
+    });
+
+    expect(await screen.findByText(/1 of 6 photos/i)).toBeInTheDocument();
+  });
 });

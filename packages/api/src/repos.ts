@@ -96,6 +96,13 @@ export function createInMemoryVehicleRepo(seed: Vehicle[] = []): VehicleRepo {
       byId.delete(id);
       return true;
     },
+    async addPhoto(id, storageKey) {
+      const found = byId.get(id);
+      if (!found) throw new Error(`vehicle ${id} not found`);
+      const updated: Vehicle = { ...found, photoStorageKeys: [...found.photoStorageKeys, storageKey] };
+      byId.set(id, updated);
+      return updated;
+    },
   };
 }
 

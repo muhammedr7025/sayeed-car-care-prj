@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../lib/trpc";
 import { VehicleForm } from "../../components/garage/VehicleForm";
 import { VehicleList } from "../../components/garage/VehicleList";
+import { browserHasher } from "../../lib/sha256";
 
 /** The connected garage view (PRD §8.1, VEH-1) — `/garage` renders this once
  *  `auth()` has confirmed a session. Add/remove both refetch `vehicle.list`
@@ -13,6 +14,7 @@ export function GarageClient() {
   const vehicles = useQuery(trpc.vehicle.list.queryOptions());
   const addVehicle = useMutation(trpc.vehicle.add.mutationOptions());
   const removeVehicle = useMutation(trpc.vehicle.remove.mutationOptions());
+  const addPhoto = useMutation(trpc.vehicle.addPhoto.mutationOptions());
 
   return (
     <main className="portal">
@@ -30,8 +32,13 @@ export function GarageClient() {
       {vehicles.data ? (
         <VehicleList
           vehicles={vehicles.data}
+          hasher={browserHasher}
           onRemove={async (id) => {
             await removeVehicle.mutateAsync({ id });
+            await vehicles.refetch();
+          }}
+          onAddPhoto={async (vehicleId, storageKey) => {
+            await addPhoto.mutateAsync({ vehicleId, storageKey });
             await vehicles.refetch();
           }}
         />

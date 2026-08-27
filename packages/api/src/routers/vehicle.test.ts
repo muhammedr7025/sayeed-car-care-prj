@@ -109,3 +109,51 @@ describe("vehicle router", () => {
     await expect(caller.vehicle.list()).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 });
+
+describe("vehicle.addPhoto (VEH-1)", () => {
+  const seedVehicle = (over: Partial<Vehicle> = {}): Vehicle => ({
+    ...luxurySuv,
+    id: "v1",
+    ownerId: OWNER,
+    createdAt: "2026-08-01T00:00:00Z",
+    ...over,
+  });
+
+  it("appends a storage key to the vehicle's photos", async () => {
+    const caller = createCaller(ctx([seedVehicle()]));
+    const result = await caller.vehicle.addPhoto({ vehicleId: "v1", storageKey: "vehicles/v1/1.jpg" });
+    expect(result.photoStorageKeys).toEqual(["vehicles/v1/1.jpg"]);
+
+    const second = await caller.vehicle.addPhoto({ vehicleId: "v1", storageKey: "vehicles/v1/2.jpg" });
+    expect(second.photoStorageKeys).toEqual(["vehicles/v1/1.jpg", "vehicles/v1/2.jpg"]);
+  });
+
+  it("caps a vehicle at 6 photos with FORBIDDEN", async () => {
+    const photoStorageKeys = Array.from({ length: 6 }, (_, i) => `vehicles/v1/${i}.jpg`);
+    const caller = createCaller(ctx([seedVehicle({ photoStorageKeys })]));
+    await expect(
+      caller.vehicle.addPhoto({ vehicleId: "v1", storageKey: "vehicles/v1/one-too-many.jpg" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("is NOT_FOUND for an unknown vehicle", async () => {
+    const caller = createCaller(ctx());
+    await expect(
+      caller.vehicle.addPhoto({ vehicleId: "nope", storageKey: "x" })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("is FORBIDDEN for a vehicle owned by someone else", async () => {
+    const caller = createCaller(ctx([seedVehicle({ ownerId: "someone_else" })]));
+    await expect(
+      caller.vehicle.addPhoto({ vehicleId: "v1", storageKey: "x" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("requires authentication", async () => {
+    const caller = createCaller(ctx([seedVehicle()], null));
+    await expect(caller.vehicle.addPhoto({ vehicleId: "v1", storageKey: "x" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
+  });
+});

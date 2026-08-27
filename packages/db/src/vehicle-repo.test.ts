@@ -31,6 +31,15 @@ function mockPrisma() {
         }
         return { count: 0 };
       }),
+      update: vi.fn(
+        async ({ where, data }: { where: { id: string }; data: { photoStorageKeys: { push: string } } }) => {
+          const row = rows.get(where.id);
+          if (!row) throw new Error(`vehicle ${where.id} not found`);
+          const updated = { ...row, photoStorageKeys: [...row.photoStorageKeys, data.photoStorageKeys.push] };
+          rows.set(where.id, updated);
+          return updated;
+        }
+      ),
     },
   } as unknown as PrismaClient;
 }
@@ -85,5 +94,21 @@ describe("createPrismaVehicleRepo", () => {
     const created = await repo.create(input);
     expect((await repo.getById(created.id))?.make).toBe("BMW");
     expect(await repo.getById("nope")).toBeNull();
+  });
+
+  it("addPhoto() atomically appends a storage key (VEH-1)", async () => {
+    const prisma = mockPrisma();
+    const repo = createPrismaVehicleRepo(prisma);
+    const created = await repo.create(input);
+
+    const once = await repo.addPhoto(created.id, "vehicles/v1/1.jpg");
+    expect(once.photoStorageKeys).toEqual(["vehicles/v1/1.jpg"]);
+
+    const twice = await repo.addPhoto(created.id, "vehicles/v1/2.jpg");
+    expect(twice.photoStorageKeys).toEqual(["vehicles/v1/1.jpg", "vehicles/v1/2.jpg"]);
+    expect(prisma.vehicle.update).toHaveBeenCalledWith({
+      where: { id: created.id },
+      data: { photoStorageKeys: { push: "vehicles/v1/2.jpg" } },
+    });
   });
 });

@@ -6,6 +6,7 @@ import { assertRepos } from "../repos";
 
 /** Multi-vehicle garage (PRD §8.1). All procedures are scoped to the signed-in owner. */
 const MAX_VEHICLES_PER_GARAGE = 5;
+const MAX_PHOTOS_PER_VEHICLE = 6;
 
 const addVehicleInput = VehicleSchema.omit({ id: true, ownerId: true, createdAt: true });
 
@@ -41,5 +42,29 @@ export const vehicleRouter = router({
       const removed = await ctx.repos.vehicle.deleteOwned(input.id, ctx.principal.userId);
       if (!removed) throw new TRPCError({ code: "NOT_FOUND" });
       return { id: input.id };
+    }),
+
+  /**
+   * Adds one photo to a vehicle (VEH-1). Owner-scoped, like every other
+   * garage procedure. The storage key is a placeholder pending the real
+   * signed upload (`INF-7`), same pattern as `Job`'s before/after photos —
+   * the hash and upload flow are real, only the byte storage is deferred.
+   */
+  addPhoto: protectedProcedure
+    .input(z.object({ vehicleId: z.string().min(1), storageKey: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const vehicle = await ctx.repos.vehicle.getById(input.vehicleId);
+      if (!vehicle) throw new TRPCError({ code: "NOT_FOUND", message: "unknown vehicle" });
+      if (vehicle.ownerId !== ctx.principal.userId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "not your vehicle" });
+      }
+      if (vehicle.photoStorageKeys.length >= MAX_PHOTOS_PER_VEHICLE) {
+        throw new TRPCError({
+          code: "FORBIDDEN",
+          message: `A vehicle holds at most ${MAX_PHOTOS_PER_VEHICLE} photos`,
+        });
+      }
+      return ctx.repos.vehicle.addPhoto(input.vehicleId, input.storageKey);
     }),
 });

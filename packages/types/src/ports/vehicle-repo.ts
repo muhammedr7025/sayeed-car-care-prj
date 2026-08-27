@@ -14,4 +14,7 @@ export interface VehicleRepo {
   create(vehicle: NewVehicle): Promise<Vehicle>;
   /** False if the vehicle does not exist or is not owned by `ownerId`. */
   deleteOwned(id: string, ownerId: string): Promise<boolean>;
+  /** Appends a photo storage key (VEH-1) — the per-vehicle cap is the
+   *  router's job, not this port's. */
+  addPhoto(id: string, storageKey: string): Promise<Vehicle>;
 }

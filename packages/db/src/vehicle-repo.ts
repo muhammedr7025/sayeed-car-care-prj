@@ -54,5 +54,14 @@ export function createPrismaVehicleRepo(prisma: PrismaClient): VehicleRepo {
       const { count } = await prisma.vehicle.deleteMany({ where: { id, ownerId } });
       return count > 0;
     },
+    async addPhoto(id, storageKey) {
+      // Prisma's array `push` is an atomic append at the DB level — no
+      // read-modify-write race between two concurrent uploads.
+      const row = await prisma.vehicle.update({
+        where: { id },
+        data: { photoStorageKeys: { push: storageKey } },
+      });
+      return fromRow(row);
+    },
   };
 }
