@@ -146,6 +146,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 | # | Gate | How |
 |---|---|---|
 | NFR-1 ✅ | TDD loop · a11y (axe) · worker i18n gate · portal separation · pricing single-source · worker phone-masking · card-number scan · no-mutable-state · prisma-validate | in `ci.yml` / `check:quality` / component tests |
+| NFR-1a ✅ | Fixed a quality-gate gap: every portal's `lint` script only ran `eslint app`, silently skipping `components/`, `lib/`, `test/`, `e2e/` (found while adding `AddressForm`). Widened to `eslint .` in all 4 apps; all clean at the wider scope, no new violations surfaced. | `apps/*/package.json` |
 | NFR-2 ⬜ | Lighthouse CI perf budget — Customer Portal booking flow interactive < 2.5s on simulated 4G | `@lhci/cli` job against a preview deploy |
 | NFR-3 ⬜ | Load test — `booking.confirm` + Razorpay webhook; document thresholds; regression test any bottleneck | k6 / Artillery job |
 | NFR-4 ⬜ | PII-at-rest — schema-level check that PII columns are encrypted; DPDP retention — scheduled purge job + a test that old PII is removed per policy | `packages/db` + a cron |
