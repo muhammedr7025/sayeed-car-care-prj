@@ -1,3 +1,5 @@
+import type { Address } from "../entities/geo";
+
 /** Minimal address resolution for the booking flow (PRD §8.2). */
 export interface AddressResolution {
   id: string;
@@ -5,6 +7,10 @@ export interface AddressResolution {
   zoneId: string | null;
 }
 
+/** An address before the store assigns `id` / `createdAt`. */
+export type NewAddress = Omit<Address, "id" | "createdAt">;
+
 export interface AddressRepo {
+  create(address: NewAddress): Promise<Address>;
   getOwned(id: string, ownerId: string): Promise<AddressResolution | null>;
 }

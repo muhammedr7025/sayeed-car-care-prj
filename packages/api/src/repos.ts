@@ -7,11 +7,15 @@ import type {
   CatalogRepo,
   SchedulingRepo,
   AddressRepo,
-  AddressResolution,
+  Address,
   BookingRepo,
   Booking,
   BookingStatus,
   ProcessedEventStore,
+  ZoneRepo,
+  ZoneRecord,
+  WaitlistRepo,
+  NewWaitlistLead,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -21,6 +25,8 @@ export interface Repos {
   scheduling: SchedulingRepo;
   address: AddressRepo;
   booking: BookingRepo;
+  zone: ZoneRepo;
+  waitlist: WaitlistRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -114,14 +120,61 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
   };
 }
 
+type AddressSeed = Partial<Address> & { id: string; ownerId: string; zoneId: string | null };
+
 /** In-memory `AddressRepo` for tests and local dev. */
-export function createInMemoryAddressRepo(
-  seed: Array<AddressResolution & { ownerId: string }> = []
-): AddressRepo {
+export function createInMemoryAddressRepo(seed: AddressSeed[] = []): AddressRepo {
+  const byId = new Map<string, Address>(
+    seed.map((a) => [
+      a.id,
+      {
+        id: a.id,
+        ownerId: a.ownerId,
+        line: a.line ?? "Test address",
+        pincode: a.pincode ?? "560001",
+        geo: a.geo ?? { lat: 12.9716, lng: 77.5946 },
+        zoneId: a.zoneId,
+        ...(a.societyId ? { societyId: a.societyId } : {}),
+        ...(a.towerOrBlock ? { towerOrBlock: a.towerOrBlock } : {}),
+        ...(a.flatOrUnit ? { flatOrUnit: a.flatOrUnit } : {}),
+        ...(a.parkingSlot ? { parkingSlot: a.parkingSlot } : {}),
+        createdAt: a.createdAt ?? new Date().toISOString(),
+      },
+    ])
+  );
+  let counter = seed.length;
+
   return {
+    async create(input) {
+      counter += 1;
+      const address: Address = { ...input, id: `addr_${counter}`, createdAt: new Date().toISOString() };
+      byId.set(address.id, address);
+      return address;
+    },
     async getOwned(id, ownerId) {
-      const found = seed.find((a) => a.id === id && a.ownerId === ownerId);
-      return found ? { id: found.id, zoneId: found.zoneId } : null;
+      const found = byId.get(id);
+      return found && found.ownerId === ownerId ? { id: found.id, zoneId: found.zoneId } : null;
+    },
+  };
+}
+
+/** In-memory `ZoneRepo` for tests and local dev. */
+export function createInMemoryZoneRepo(seed: ZoneRecord[] = []): ZoneRepo {
+  const zones = [...seed];
+  return {
+    async list() {
+      return zones;
+    },
+  };
+}
+
+/** In-memory `WaitlistRepo` for tests and local dev — `.leads` exposes what was captured. */
+export function createInMemoryWaitlistRepo(): WaitlistRepo & { leads: NewWaitlistLead[] } {
+  const leads: NewWaitlistLead[] = [];
+  return {
+    leads,
+    async addLead(lead) {
+      leads.push(lead);
     },
   };
 }

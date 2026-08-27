@@ -303,6 +303,9 @@ importers:
       '@sayyed/db':
         specifier: workspace:*
         version: link:../db
+      '@sayyed/geo':
+        specifier: workspace:*
+        version: link:../geo
       '@sayyed/payments':
         specifier: workspace:*
         version: link:../payments

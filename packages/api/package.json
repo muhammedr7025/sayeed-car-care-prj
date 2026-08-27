@@ -20,6 +20,7 @@
     "@sayyed/auth": "workspace:*",
     "@sayyed/booking-engine": "workspace:*",
     "@sayyed/db": "workspace:*",
+    "@sayyed/geo": "workspace:*",
     "@sayyed/payments": "workspace:*",
     "@sayyed/pricing-engine": "workspace:*",
     "@sayyed/slot-availability": "workspace:*",
