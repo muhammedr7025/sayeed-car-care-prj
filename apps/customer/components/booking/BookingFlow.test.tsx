@@ -106,6 +106,23 @@ describe("BookingFlow", () => {
     expect(await screen.findByRole("status")).toHaveTextContent(/confirmed/i);
   });
 
+  it("calls onConfirmed with the booking id once confirm succeeds (PAY-3 hook)", async () => {
+    const api = makeApi();
+    const onConfirmed = vi.fn();
+    render(
+      <BookingFlow services={[service]} addOns={[engineBay]} vehicleId="veh_1" addressId="addr_1" api={api} onConfirmed={onConfirmed} />
+    );
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    await screen.findByRole("button", { name: /9:00 AM/ });
+    fireEvent.click(screen.getByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    await screen.findByRole("button", { name: /confirm booking/i });
+    fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
+
+    await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith({ bookingId: "bk_1" }));
+  });
+
   it("includes selected add-ons in the draft request", async () => {
     const api = makeApi();
     renderFlow(api);

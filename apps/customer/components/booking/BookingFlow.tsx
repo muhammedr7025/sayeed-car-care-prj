@@ -33,6 +33,10 @@ export interface BookingFlowProps {
   vehicleId: string;
   addressId: string;
   api: BookingFlowApi;
+  /** Fired once `api.confirm` succeeds (booking is DRAFT→PENDING_PAYMENT) so
+   *  the parent can pick up the payment step (PAY-3) — e.g. creating a
+   *  Razorpay order and showing the checkout widget below this component. */
+  onConfirmed?: (args: { bookingId: string }) => void;
 }
 
 type Step = "catalog" | "slot" | "review" | "confirmed";
@@ -40,7 +44,7 @@ type Step = "catalog" | "slot" | "review" | "confirmed";
 /** Catalog → slot → price → confirm (PRD §5, §8.3). Each step's request comes
  *  straight from the Pricing/Booking Engine's response — the component never
  *  computes a price itself. */
-export function BookingFlow({ services, addOns, vehicleId, addressId, api }: BookingFlowProps) {
+export function BookingFlow({ services, addOns, vehicleId, addressId, api, onConfirmed }: BookingFlowProps) {
   const [step, setStep] = useState<Step>("catalog");
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
@@ -88,6 +92,7 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api }: Boo
     setError(null);
     try {
       await api.confirm({ bookingId: draft.booking.id });
+      onConfirmed?.({ bookingId: draft.booking.id });
       setStep("confirmed");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not confirm this booking. Please try again.");

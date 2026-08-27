@@ -6,6 +6,8 @@ import { Button } from "@sayyed/ui";
 import { useTRPC, type RouterOutputs } from "../../lib/trpc";
 import { BookingFlow } from "../../components/booking/BookingFlow";
 import { QuickAddressForm } from "../../components/address/QuickAddressForm";
+import { CheckoutButton } from "../../components/payment/CheckoutButton";
+import { razorpayCheckoutLauncher } from "../../lib/razorpay-checkout";
 
 type CatalogListOutput = RouterOutputs["catalog"]["list"];
 type AddOnsOutput = RouterOutputs["catalog"]["addOns"];
@@ -29,10 +31,23 @@ export function BookClient() {
   const createAddress = useMutation(trpc.address.create.mutationOptions());
   const createDraft = useMutation(trpc.booking.createDraft.mutationOptions());
   const confirmBooking = useMutation(trpc.booking.confirm.mutationOptions());
+  const createOrder = useMutation(trpc.payment.createOrder.mutationOptions());
 
   const [vehicleId, setVehicleId] = useState("");
   const [addressId, setAddressId] = useState("");
   const [addingAddress, setAddingAddress] = useState(false);
+  const [order, setOrder] = useState<{ orderId: string; amountPaise: number; keyId: string } | null>(null);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [paid, setPaid] = useState(false);
+
+  async function handleConfirmed({ bookingId }: { bookingId: string }) {
+    setOrderError(null);
+    try {
+      setOrder(await createOrder.mutateAsync({ bookingId }));
+    } catch (err) {
+      setOrderError(err instanceof Error ? err.message : "Could not start payment. Please try again.");
+    }
+  }
 
   const loading = vehicles.isLoading || addresses.isLoading || services.isLoading || addOns.isLoading;
   const loadError = vehicles.error ?? addresses.error ?? services.error ?? addOns.error;
@@ -117,6 +132,7 @@ export function BookClient() {
           addOns={myAddOns}
           vehicleId={vehicleId}
           addressId={addressId}
+          onConfirmed={handleConfirmed}
           api={{
             fetchSlots: ({ serviceId, date }) =>
               queryClient.fetchQuery(
@@ -131,6 +147,18 @@ export function BookClient() {
           }}
         />
       ) : null}
+
+      {orderError ? <p role="alert">{orderError}</p> : null}
+      {order && !paid ? (
+        <CheckoutButton
+          launcher={razorpayCheckoutLauncher}
+          keyId={order.keyId}
+          orderId={order.orderId}
+          amountPaise={order.amountPaise}
+          onPaid={() => setPaid(true)}
+        />
+      ) : null}
+      {paid ? <p role="status">Payment received — confirming your booking now.</p> : null}
     </main>
   );
 }

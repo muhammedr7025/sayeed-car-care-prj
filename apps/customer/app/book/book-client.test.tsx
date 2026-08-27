@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
@@ -6,6 +6,9 @@ import type { AppRouter } from "@sayyed/api";
 import type { Vehicle, Address } from "@sayyed/types";
 import { Providers } from "../../lib/providers";
 import { BookClient } from "./book-client";
+import { razorpayCheckoutLauncher } from "../../lib/razorpay-checkout";
+
+vi.mock("../../lib/razorpay-checkout", () => ({ razorpayCheckoutLauncher: { open: vi.fn() } }));
 
 const car: Vehicle = {
   id: "v1",
@@ -151,6 +154,74 @@ describe("BookClient", () => {
 
     await waitFor(() =>
       expect(screen.getByLabelText(/^address$/i)).toHaveValue("addr3")
+    );
+  });
+
+  it("takes a booking all the way through confirm to a paid checkout (PAY-3)", async () => {
+    const launcherOpen = vi.mocked(razorpayCheckoutLauncher.open);
+    launcherOpen.mockImplementation(async (options) => {
+      options.onSuccess({ razorpay_payment_id: "pay_1", razorpay_order_id: "order_1", razorpay_signature: "sig" });
+    });
+
+    renderBook((path, input) => {
+      switch (path) {
+        case "vehicle.list":
+          return [car];
+        case "address.list":
+          return [serviceableAddress];
+        case "catalog.list":
+          return [service];
+        case "catalog.addOns":
+          return [];
+        case "slots.available":
+          return [
+            {
+              startsAt: "2026-09-01T09:00:00+05:30",
+              endsAt: "2026-09-01T12:00:00+05:30",
+              peakSlot: false,
+              surchargeApplies: false,
+            },
+          ];
+        case "booking.createDraft":
+          return {
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          };
+        case "booking.confirm":
+          return { status: "PENDING_PAYMENT" };
+        case "payment.createOrder":
+          return { orderId: "order_1", amountPaise: 380_000, currency: "INR", keyId: "rzp_test_key" };
+        default:
+          throw new Error(`unexpected path: ${path} ${JSON.stringify(input)}`);
+      }
+    });
+
+    await screen.findByLabelText(/vehicle/i);
+    fireEvent.change(screen.getByLabelText(/vehicle/i), { target: { value: "v1" } });
+    fireEvent.change(screen.getByLabelText(/^address$/i), { target: { value: "addr1" } });
+
+    await screen.findByRole("heading", { name: "Full Detailing" });
+    fireEvent.click(screen.getByRole("button", { name: /^select$/i }));
+    fireEvent.change(screen.getByLabelText(/date/i), { target: { value: "2026-09-01" } });
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /confirm booking/i }));
+
+    fireEvent.click(await screen.findByRole("button", { name: /^pay ₹\s?3,800$/i }));
+
+    expect(await screen.findByText(/payment received/i)).toBeInTheDocument();
+    expect(launcherOpen).toHaveBeenCalledWith(
+      expect.objectContaining({ keyId: "rzp_test_key", orderId: "order_1", amountPaise: 380_000 })
     );
   });
 });
