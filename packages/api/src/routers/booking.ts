@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { calculatePrice } from "@sayyed/pricing-engine";
+import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
+import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
 import { VehicleSegmentSchema } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
+import { DEFAULT_SCHEDULING } from "../scheduling-config";
 
 const createDraftInput = z.object({
   vehicleId: z.string().min(1),
@@ -68,4 +71,77 @@ export const bookingRouter = router({
 
     return { booking: draft, breakdown };
   }),
+
+  /**
+   * Moves a DRAFT to PENDING_PAYMENT after re-validating the slot against live
+   * capacity (PRD §8.3). This is where a slot taken between draft and confirm is
+   * rejected — double-booking is caught at the data layer, not the UI. Payment
+   * capture (PAY-2) drives PENDING_PAYMENT → CONFIRMED.
+   */
+  confirm: protectedProcedure
+    .input(z.object({ bookingId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const customerId = ctx.principal.userId;
+      const { booking: bookingRepo, catalog, address, scheduling } = ctx.repos;
+
+      const booking = await bookingRepo.getOwned(input.bookingId, customerId);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
+
+      const service = await catalog.getById(booking.serviceItemId);
+      if (!service) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "service no longer available" });
+      }
+
+      const addr = await address.getOwned(booking.addressId, customerId);
+      if (!addr) throw new TRPCError({ code: "NOT_FOUND", message: "unknown address" });
+      if (!addr.zoneId) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "address is not in a serviceable zone",
+        });
+      }
+      const zoneId = addr.zoneId;
+
+      const zoneActive = await scheduling.isZoneActive(zoneId);
+      const capacity = zoneActive ? await scheduling.zoneCapacity(zoneId) : 0;
+      const overlapping = zoneActive
+        ? await scheduling.overlappingAssignments(zoneId, booking.slotStartsAt, booking.slotEndsAt)
+        : 0;
+
+      try {
+        assertSlotBookable(
+          {
+            zoneId,
+            startsAt: booking.slotStartsAt,
+            durationMinutes: service.durationMinutes,
+          },
+          {
+            activeZoneIds: zoneActive ? [zoneId] : [],
+            overlappingAssignments: overlapping,
+            zoneSlotCapacity: capacity,
+            workerDoubleBooked: false,
+            leadTimeMinutes: Math.floor((Date.parse(booking.slotStartsAt) - ctx.now()) / 60_000),
+            minLeadTimeMinutes: DEFAULT_SCHEDULING.minLeadTimeMinutes,
+            isPeakWindow: false,
+          }
+        );
+      } catch (err) {
+        if (err instanceof SlotUnavailableError) {
+          throw new TRPCError({ code: "CONFLICT", message: `${err.reason}: slot no longer bookable` });
+        }
+        throw err;
+      }
+
+      try {
+        assertBookingTransitionAllowed(booking.status, "PENDING_PAYMENT");
+      } catch (err) {
+        if (err instanceof BookingTransitionError) {
+          throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${err.code}: ${err.message}` });
+        }
+        throw err;
+      }
+
+      return bookingRepo.setStatus(booking.id, "PENDING_PAYMENT");
+    }),
 });

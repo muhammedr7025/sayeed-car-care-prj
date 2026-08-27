@@ -37,10 +37,34 @@ function mockPrisma(rows: PrismaRow[]) {
           rows.find((r) => r.id === where.id) ?? null
         ),
       },
+      addOn: {
+        findMany: vi.fn(async ({ where }: { where: { id: { in: string[] } } }) =>
+          ADD_ON_ROWS.filter((a) => where.id.in.includes(a.id))
+        ),
+      },
     } as unknown as PrismaClient,
     calls,
   };
 }
+
+const ADD_ON_ROWS = [
+  {
+    id: "ao_engine",
+    name: "Engine bay clean",
+    description: "",
+    pricePaise: 40_000,
+    active: true,
+    createdAt: new Date("2026-08-01T00:00:00.000Z"),
+  },
+  {
+    id: "ao_pet",
+    name: "Pet-hair removal",
+    description: "",
+    pricePaise: 30_000,
+    active: true,
+    createdAt: new Date("2026-08-01T00:00:00.000Z"),
+  },
+];
 
 describe("createPrismaCatalogRepo", () => {
   it("flattens the segment price columns into basePriceBySegment", async () => {
@@ -70,5 +94,15 @@ describe("createPrismaCatalogRepo", () => {
   it("getById returns null for a missing id", async () => {
     const { prisma } = mockPrisma([row({ id: "a" })]);
     expect(await createPrismaCatalogRepo(prisma).getById("nope")).toBeNull();
+  });
+
+  it("addOnsByIds returns the mapped add-ons (empty in → empty out, no query)", async () => {
+    const { prisma } = mockPrisma([]);
+    const repo = createPrismaCatalogRepo(prisma);
+    expect(await repo.addOnsByIds([])).toEqual([]);
+    const got = await repo.addOnsByIds(["ao_engine", "ao_missing"]);
+    expect(got).toHaveLength(1);
+    expect(got[0]).toMatchObject({ id: "ao_engine", pricePaise: 40_000 });
+    expect(got[0]?.createdAt).toBe("2026-08-01T00:00:00.000Z");
   });
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem, AddOn, Vehicle } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn, Vehicle, Booking } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import {
@@ -7,6 +7,8 @@ import {
   createInMemoryVehicleRepo,
   createInMemoryAddressRepo,
   createInMemoryBookingRepo,
+  createInMemorySchedulingRepo,
+  type InMemorySchedulingSeed,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -112,5 +114,108 @@ describe("booking.createDraft", () => {
   it("requires authentication", async () => {
     const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
     await expect(anon.booking.createDraft(validInput)).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("booking.confirm", () => {
+  const SLOT_START = "2026-09-01T09:00:00+05:30";
+  const NOW_WEEK_BEFORE = Date.parse("2026-08-25T00:00:00+05:30");
+
+  const draft = (over: Partial<Booking> = {}): Booking => ({
+    id: "bk_1",
+    customerId: CUSTOMER,
+    vehicleId: "veh_1",
+    addressId: "addr_1",
+    serviceItemId: "svc",
+    addOnIds: [],
+    slotStartsAt: SLOT_START,
+    slotEndsAt: new Date(Date.parse(SLOT_START) + 180 * 60_000).toISOString(),
+    status: "DRAFT",
+    priceTraceId: "pt_x",
+    totalPaise: 380_000,
+    createdAt: "2026-08-20T00:00:00Z",
+    ...over,
+  });
+
+  function caller(opts: {
+    booking?: Booking;
+    zoneId?: string | null;
+    scheduling?: InMemorySchedulingSeed;
+    nowMs?: number;
+  } = {}) {
+    return createCaller(
+      makeTestContext({
+        principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
+        now: () => opts.nowMs ?? NOW_WEEK_BEFORE,
+        repos: makeTestRepos({
+          catalog: createInMemoryCatalogRepo([service], [engineBay]),
+          address: createInMemoryAddressRepo([
+            { id: "addr_1", ownerId: CUSTOMER, zoneId: opts.zoneId === undefined ? "z1" : opts.zoneId },
+          ]),
+          scheduling: createInMemorySchedulingRepo(
+            opts.scheduling ?? { activeZoneIds: ["z1"], capacityByZone: { z1: 2 } }
+          ),
+          booking: createInMemoryBookingRepo([opts.booking ?? draft()]),
+        }),
+      })
+    );
+  }
+
+  it("moves a DRAFT to PENDING_PAYMENT when the slot is still bookable", async () => {
+    const out = await caller().booking.confirm({ bookingId: "bk_1" });
+    expect(out.status).toBe("PENDING_PAYMENT");
+  });
+
+  it("is NOT_FOUND for an unknown or another customer's booking", async () => {
+    await expect(caller().booking.confirm({ bookingId: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(
+      caller({ booking: draft({ customerId: "someone_else" }) }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("is CONFLICT when the zone is now at capacity", async () => {
+    await expect(
+      caller({
+        scheduling: {
+          activeZoneIds: ["z1"],
+          capacityByZone: { z1: 1 },
+          assignments: [{ zoneId: "z1", startsAt: SLOT_START, endsAt: draft().slotEndsAt }],
+        },
+      }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("is CONFLICT when the zone is no longer active", async () => {
+    await expect(
+      caller({ scheduling: { activeZoneIds: [], capacityByZone: { z1: 2 } } }).booking.confirm({
+        bookingId: "bk_1",
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("is PRECONDITION_FAILED when the address has no serviceable zone", async () => {
+    await expect(
+      caller({ zoneId: null }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("is CONFLICT when the slot is now inside the minimum lead time", async () => {
+    const nowMs = Date.parse("2026-09-01T08:00:00+05:30"); // 60 min before the slot (< 120)
+    await expect(
+      caller({ nowMs }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("rejects re-confirming a booking that is already past DRAFT", async () => {
+    await expect(
+      caller({ booking: draft({ status: "PENDING_PAYMENT" }) }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.booking.confirm({ bookingId: "bk_1" })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 });

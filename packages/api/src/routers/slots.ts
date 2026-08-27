@@ -3,16 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { generateDaySlots, checkSlotAvailability } from "@sayyed/slot-availability";
 import { router, publicProcedure } from "../trpc";
 import { assertRepos } from "../repos";
-
-// TODO(ADM-2): make the scheduling window admin-configurable per zone.
-const DEFAULT_SCHEDULING = {
-  dayStart: "08:00",
-  dayEnd: "20:00",
-  slotStepMinutes: 30,
-  utcOffsetMinutes: 330,
-  minLeadTimeMinutes: 120,
-  peakWindows: [{ from: "17:00", to: "21:00" }],
-} as const;
+import { DEFAULT_SCHEDULING } from "../scheduling-config";
 
 export const slotsRouter = router({
   /** Bookable slots for a service in a zone on a given local date (PRD §8.3). */

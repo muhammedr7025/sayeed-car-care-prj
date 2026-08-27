@@ -12,6 +12,7 @@ function mockPrisma() {
       findMany: vi.fn(async ({ where }: { where: { ownerId: string } }) =>
         [...rows.values()].filter((r) => r.ownerId === where.ownerId)
       ),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => rows.get(where.id) ?? null),
       create: vi.fn(async ({ data }: { data: CreateData }) => {
         counter += 1;
         const row: PrismaVehicle = {
@@ -77,5 +78,12 @@ describe("createPrismaVehicleRepo", () => {
     expect(await repo.deleteOwned(created.id, "u2")).toBe(false);
     expect(await repo.deleteOwned(created.id, "u1")).toBe(true);
     expect(await repo.deleteOwned(created.id, "u1")).toBe(false);
+  });
+
+  it("getById() returns the mapped vehicle or null", async () => {
+    const repo = createPrismaVehicleRepo(mockPrisma());
+    const created = await repo.create(input);
+    expect((await repo.getById(created.id))?.make).toBe("BMW");
+    expect(await repo.getById("nope")).toBeNull();
   });
 });
