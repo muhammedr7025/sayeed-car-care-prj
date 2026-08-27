@@ -1,0 +1,152 @@
+import { describe, it, expect, vi } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import type { AddOn } from "@sayyed/types";
+import { BookingFlow, type BookingFlowApi } from "./BookingFlow";
+import type { CatalogItemView } from "../catalog/catalog-view";
+import { expectNoA11yViolations } from "../../test/axe";
+
+const service: CatalogItemView = {
+  id: "svc_1",
+  name: "Full Detailing",
+  tier: "FULL_DETAILING",
+  description: "",
+  durationMinutes: 180,
+  inclusions: [],
+  samplePhotoStorageKeys: [],
+  basePriceBySegment: { HATCHBACK: 250_000, SEDAN: 300_000, SUV: 380_000, LUXURY: 500_000 },
+  active: true,
+  createdAt: "2026-08-01T00:00:00Z",
+  priceForSegment: 380_000,
+};
+
+const engineBay: AddOn = {
+  id: "ao_engine",
+  name: "Engine bay clean",
+  description: "",
+  pricePaise: 40_000,
+  active: true,
+  createdAt: "2026-08-01T00:00:00Z",
+};
+
+const oneSlot = [
+  {
+    startsAt: "2026-09-01T09:00:00+05:30",
+    endsAt: "2026-09-01T12:00:00+05:30",
+    peakSlot: false,
+    surchargeApplies: false,
+  },
+];
+
+function makeApi(over: Partial<BookingFlowApi> = {}): BookingFlowApi {
+  return {
+    fetchSlots: vi.fn().mockResolvedValue(oneSlot),
+    createDraft: vi.fn().mockResolvedValue({
+      booking: { id: "bk_1" },
+      breakdown: {
+        base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+        addOns: [],
+        surcharges: [],
+        discounts: [],
+        totalPaise: 380_000,
+        traceId: "pt_x",
+      },
+    }),
+    confirm: vi.fn().mockResolvedValue({ status: "PENDING_PAYMENT" }),
+    ...over,
+  };
+}
+
+const renderFlow = (api: BookingFlowApi = makeApi()) =>
+  render(
+    <BookingFlow
+      services={[service]}
+      addOns={[engineBay]}
+      vehicleId="veh_1"
+      addressId="addr_1"
+      api={api}
+    />
+  );
+
+const chooseServiceAndDate = () => {
+  fireEvent.click(screen.getByRole("button", { name: /^select$/i }));
+  fireEvent.change(screen.getByLabelText(/date/i), { target: { value: "2026-09-01" } });
+};
+
+describe("BookingFlow", () => {
+  it("blocks 'Find available slots' until a service and date are chosen", () => {
+    renderFlow();
+    expect(screen.getByRole("button", { name: /find available slots/i })).toBeDisabled();
+  });
+
+  it("walks catalog → slot → review → confirmed", async () => {
+    const api = makeApi();
+    renderFlow(api);
+
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+
+    await screen.findByRole("button", { name: /9:00 AM/ });
+    expect(api.fetchSlots).toHaveBeenCalledWith({ serviceId: "svc_1", date: "2026-09-01" });
+
+    fireEvent.click(screen.getByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+
+    await screen.findByRole("button", { name: /confirm booking/i });
+    expect(api.createDraft).toHaveBeenCalledWith({
+      vehicleId: "veh_1",
+      addressId: "addr_1",
+      serviceId: "svc_1",
+      addOnIds: [],
+      slotStartsAt: "2026-09-01T09:00:00+05:30",
+    });
+    expect(screen.getAllByText(/₹\s?3,800/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
+    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith({ bookingId: "bk_1" }));
+    expect(await screen.findByRole("status")).toHaveTextContent(/confirmed/i);
+  });
+
+  it("includes selected add-ons in the draft request", async () => {
+    const api = makeApi();
+    renderFlow(api);
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("checkbox", { name: /engine bay/i }));
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    await screen.findByRole("button", { name: /9:00 AM/ });
+    fireEvent.click(screen.getByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    await waitFor(() =>
+      expect(api.createDraft).toHaveBeenCalledWith(expect.objectContaining({ addOnIds: ["ao_engine"] }))
+    );
+  });
+
+  it("surfaces a fetchSlots failure as an alert and stays on the catalog step", async () => {
+    const api = makeApi({ fetchSlots: vi.fn().mockRejectedValue(new Error("zone offline")) });
+    renderFlow(api);
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/zone offline/i);
+    expect(screen.getByRole("button", { name: /find available slots/i })).toBeInTheDocument();
+  });
+
+  it("surfaces a confirm failure (e.g. the slot was taken) as an alert and stays on review", async () => {
+    const api = makeApi({
+      confirm: vi.fn().mockRejectedValue(new Error("ZONE_AT_CAPACITY: slot no longer bookable")),
+    });
+    renderFlow(api);
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    await screen.findByRole("button", { name: /9:00 AM/ });
+    fireEvent.click(screen.getByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    await screen.findByRole("button", { name: /confirm booking/i });
+    fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/slot no longer bookable/i);
+    expect(screen.getByRole("button", { name: /confirm booking/i })).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations on the catalog step", async () => {
+    const { container } = renderFlow();
+    await expectNoA11yViolations(container);
+  });
+});

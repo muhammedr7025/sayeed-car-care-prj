@@ -1,0 +1,158 @@
+"use client";
+
+import { useState, type FormEvent } from "react";
+import { Button } from "@sayyed/ui";
+import type { AddOn } from "@sayyed/types";
+import type { PricingBreakdown } from "@sayyed/pricing-engine";
+import { ServiceCard } from "../catalog/ServiceCard";
+import { AddOnPicker } from "../catalog/AddOnPicker";
+import { PriceBreakdown } from "../pricing/PriceBreakdown";
+import { SlotPicker, type BookableSlot } from "./SlotPicker";
+import type { CatalogItemView } from "../catalog/catalog-view";
+
+export interface DraftResult {
+  booking: { id: string };
+  breakdown: PricingBreakdown;
+}
+
+export interface BookingFlowApi {
+  fetchSlots: (args: { serviceId: string; date: string }) => Promise<BookableSlot[]>;
+  createDraft: (args: {
+    vehicleId: string;
+    addressId: string;
+    serviceId: string;
+    addOnIds: string[];
+    slotStartsAt: string;
+  }) => Promise<DraftResult>;
+  confirm: (args: { bookingId: string }) => Promise<{ status: string }>;
+}
+
+export interface BookingFlowProps {
+  services: CatalogItemView[];
+  addOns: AddOn[];
+  vehicleId: string;
+  addressId: string;
+  api: BookingFlowApi;
+}
+
+type Step = "catalog" | "slot" | "review" | "confirmed";
+
+/** Catalog → slot → price → confirm (PRD §5, §8.3). Each step's request comes
+ *  straight from the Pricing/Booking Engine's response — the component never
+ *  computes a price itself. */
+export function BookingFlow({ services, addOns, vehicleId, addressId, api }: BookingFlowProps) {
+  const [step, setStep] = useState<Step>("catalog");
+  const [serviceId, setServiceId] = useState<string | null>(null);
+  const [addOnIds, setAddOnIds] = useState<string[]>([]);
+  const [date, setDate] = useState("");
+  const [slots, setSlots] = useState<BookableSlot[]>([]);
+  const [slotStartsAt, setSlotStartsAt] = useState<string | null>(null);
+  const [draft, setDraft] = useState<DraftResult | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const selectedService = services.find((s) => s.id === serviceId) ?? null;
+
+  async function handleFindSlots(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!serviceId || !date || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setSlots(await api.fetchSlots({ serviceId, date }));
+      setStep("slot");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not load slots. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleContinueToReview() {
+    if (!serviceId || !slotStartsAt || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      setDraft(await api.createDraft({ vehicleId, addressId, serviceId, addOnIds, slotStartsAt }));
+      setStep("review");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not price this booking. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleConfirm() {
+    if (!draft || busy) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await api.confirm({ bookingId: draft.booking.id });
+      setStep("confirmed");
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not confirm this booking. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (step === "confirmed") {
+    return <p role="status">Booking confirmed! We will see you at your chosen time.</p>;
+  }
+
+  return (
+    <div className="scc-booking-flow">
+      {error ? <p role="alert">{error}</p> : null}
+
+      {step === "catalog" ? (
+        <form onSubmit={handleFindSlots}>
+          <ul aria-label="Choose a service" className="scc-service-list">
+            {services.map((service) => (
+              <li key={service.id}>
+                <ServiceCard
+                  service={service}
+                  selected={service.id === serviceId}
+                  onSelect={setServiceId}
+                />
+              </li>
+            ))}
+          </ul>
+
+          {selectedService ? (
+            <AddOnPicker addOns={addOns} selectedIds={addOnIds} onChange={setAddOnIds} />
+          ) : null}
+
+          <label htmlFor="booking-date">Date</label>
+          <input
+            id="booking-date"
+            type="date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
+
+          <Button type="submit" disabled={!serviceId || !date || busy}>
+            {busy ? "Finding slots…" : "Find available slots"}
+          </Button>
+        </form>
+      ) : null}
+
+      {step === "slot" ? (
+        <div>
+          <SlotPicker slots={slots} selected={slotStartsAt ?? undefined} onSelect={setSlotStartsAt} />
+          <Button type="button" onClick={handleContinueToReview} disabled={!slotStartsAt || busy}>
+            {busy ? "Pricing…" : "Continue"}
+          </Button>
+        </div>
+      ) : null}
+
+      {step === "review" && draft ? (
+        <div>
+          <PriceBreakdown breakdown={draft.breakdown} />
+          <Button type="button" onClick={handleConfirm} disabled={busy}>
+            {busy ? "Confirming…" : "Confirm booking"}
+          </Button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
