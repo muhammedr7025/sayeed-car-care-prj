@@ -17,6 +17,7 @@ import {
   createPrismaPromoRepo,
   createPrismaPhotoRepo,
   createPrismaChecklistRepo,
+  createPrismaManagerDashboardRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -57,6 +58,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     promo: createPrismaPromoRepo(prisma),
     photo: createPrismaPhotoRepo(prisma),
     checklist: createPrismaChecklistRepo(prisma),
+    managerDashboard: createPrismaManagerDashboardRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

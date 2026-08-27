@@ -28,6 +28,7 @@ import type {
   JobRepo,
   JobQueueEntry,
   JobDetail,
+  JobStatus,
   PromoRepo,
   PromoLookup,
   PhotoRepo,
@@ -36,6 +37,8 @@ import type {
   ChecklistRepo,
   ChecklistTemplate,
   ChecklistCompletion,
+  ManagerDashboardRepo,
+  ZoneDashboardSnapshot,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -55,6 +58,7 @@ export interface Repos {
   promo: PromoRepo;
   photo: PhotoRepo;
   checklist: ChecklistRepo;
+  managerDashboard: ManagerDashboardRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -494,6 +498,58 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
       const updated = { ...found, status };
       byId.set(id, updated);
       return updated;
+    },
+  };
+}
+
+/** One booking's zone-dashboard-relevant facts (MGR-1) — internal seed
+ *  shape for the in-memory repo only; the real Prisma repo reads the same
+ *  facts via `Booking.address.zoneId` + `Booking.job`. */
+export interface ManagerDashboardBookingSeed {
+  bookingId: string;
+  zoneId: string;
+  slotStartsAt: string;
+  jobStatus?: JobStatus;
+  arrivedAt?: string;
+}
+
+/** In-memory `ManagerDashboardRepo` for tests and local dev. */
+export function createInMemoryManagerDashboardRepo(
+  seed: ManagerDashboardBookingSeed[] = []
+): ManagerDashboardRepo {
+  return {
+    async getZoneDashboard({ zoneId, rangeStartIso, rangeEndIso, nowIso, slaGraceMinutes }) {
+      const start = Date.parse(rangeStartIso);
+      const end = Date.parse(rangeEndIso);
+      const now = Date.parse(nowIso);
+      const graceMs = slaGraceMinutes * 60_000;
+
+      const today = seed.filter((b) => {
+        const slotMs = Date.parse(b.slotStartsAt);
+        return b.zoneId === zoneId && slotMs >= start && slotMs < end;
+      });
+
+      const bookingsToday = today.length;
+      const jobsInProgress = today.filter(
+        (b) => b.jobStatus === "IN_PROGRESS" || b.jobStatus === "ADDITIONAL_WORK"
+      ).length;
+      const completedToday = today.filter((b) => b.jobStatus === "COMPLETED").length;
+      const pendingToday = bookingsToday - completedToday;
+      const slaBreaches = today.filter((b) => {
+        const threshold = Date.parse(b.slotStartsAt) + graceMs;
+        const comparisonMs = b.arrivedAt ? Date.parse(b.arrivedAt) : now;
+        return comparisonMs > threshold;
+      }).length;
+
+      const snapshot: ZoneDashboardSnapshot = {
+        bookingsToday,
+        jobsInProgress,
+        completedToday,
+        pendingToday,
+        slaBreaches,
+        openEscalations: 0,
+      };
+      return snapshot;
     },
   };
 }

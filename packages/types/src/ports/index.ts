@@ -14,3 +14,4 @@ export * from "./job-repo";
 export * from "./promo-repo";
 export * from "./photo-repo";
 export * from "./checklist-repo";
+export * from "./manager-dashboard-repo";

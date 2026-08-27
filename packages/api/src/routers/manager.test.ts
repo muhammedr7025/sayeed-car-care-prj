@@ -1,0 +1,130 @@
+import { describe, it, expect } from "vitest";
+import { appRouter, createCallerFactory } from "../index";
+import { makeTestContext, makeTestRepos } from "../testing";
+import { createInMemoryManagerDashboardRepo, type ManagerDashboardBookingSeed } from "../repos";
+
+const createCaller = createCallerFactory(appRouter);
+const ZONE = "zone_koramangala";
+const OTHER_ZONE = "zone_indiranagar";
+const MANAGER = "u_manager";
+const NOW = Date.parse("2026-08-27T04:00:00Z"); // ~09:30 IST
+
+const booking = (over: Partial<ManagerDashboardBookingSeed> = {}): ManagerDashboardBookingSeed => ({
+  bookingId: "bk_1",
+  zoneId: ZONE,
+  slotStartsAt: "2026-08-27T09:00:00+05:30",
+  ...over,
+});
+
+function caller(opts: {
+  seed?: ManagerDashboardBookingSeed[];
+  role?: "manager" | "customer";
+  zoneIds?: string[];
+} = {}) {
+  return createCaller(
+    makeTestContext({
+      principal: { userId: MANAGER, role: opts.role ?? "manager", zoneIds: opts.zoneIds ?? [ZONE] },
+      repos: makeTestRepos({ managerDashboard: createInMemoryManagerDashboardRepo(opts.seed ?? []) }),
+      now: () => NOW,
+    })
+  );
+}
+
+describe("manager.dashboard", () => {
+  it("counts today's bookings, in-progress jobs, and completed vs pending", async () => {
+    const result = await caller({
+      seed: [
+        booking({ bookingId: "b1", jobStatus: "IN_PROGRESS" }),
+        booking({ bookingId: "b2", jobStatus: "COMPLETED" }),
+        booking({ bookingId: "b3", jobStatus: "ASSIGNED" }),
+        booking({ bookingId: "b4" }), // no job yet
+      ],
+    }).manager.dashboard({ zoneId: ZONE });
+
+    expect(result.bookingsToday).toBe(4);
+    expect(result.jobsInProgress).toBe(1);
+    expect(result.completedToday).toBe(1);
+    expect(result.pendingToday).toBe(3);
+  });
+
+  it("also counts ADDITIONAL_WORK as in-progress", async () => {
+    const result = await caller({
+      seed: [booking({ jobStatus: "ADDITIONAL_WORK" })],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.jobsInProgress).toBe(1);
+  });
+
+  it("excludes bookings outside today's range", async () => {
+    const result = await caller({
+      seed: [
+        booking({ bookingId: "yesterday", slotStartsAt: "2026-08-26T09:00:00+05:30" }),
+        booking({ bookingId: "today", slotStartsAt: "2026-08-27T09:00:00+05:30" }),
+        booking({ bookingId: "tomorrow", slotStartsAt: "2026-08-28T09:00:00+05:30" }),
+      ],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.bookingsToday).toBe(1);
+  });
+
+  it("excludes bookings in a different zone", async () => {
+    const result = await caller({
+      seed: [booking({ zoneId: OTHER_ZONE })],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.bookingsToday).toBe(0);
+  });
+
+  it("flags an SLA breach for a worker who arrived more than the grace period late", async () => {
+    const result = await caller({
+      seed: [
+        // slot 09:00 IST = 03:30Z; arrived 20 min late (grace is 15 min).
+        booking({ bookingId: "late", arrivedAt: "2026-08-27T03:50:00Z" }),
+        // arrived 5 min late — within grace, not a breach.
+        booking({ bookingId: "on_time", arrivedAt: "2026-08-27T03:35:00Z" }),
+      ],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.slaBreaches).toBe(1);
+  });
+
+  it("flags an SLA breach for a booking still not arrived past the grace period, using the server clock", async () => {
+    // NOW is 04:00Z; slot 09:00 IST (03:30Z) + 15min grace = 03:45Z — already past.
+    const result = await caller({ seed: [booking({ bookingId: "still_waiting" })] }).manager.dashboard({
+      zoneId: ZONE,
+    });
+    expect(result.slaBreaches).toBe(1);
+  });
+
+  it("does not flag a booking whose slot hasn't reached the grace threshold yet", async () => {
+    const result = await caller({
+      seed: [booking({ bookingId: "later_today", slotStartsAt: "2026-08-27T10:00:00+05:30" })],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.slaBreaches).toBe(0);
+  });
+
+  it("reports openEscalations as 0 — no complaint/rating model exists yet", async () => {
+    const result = await caller({ seed: [booking()] }).manager.dashboard({ zoneId: ZONE });
+    expect(result.openEscalations).toBe(0);
+  });
+
+  it("is FORBIDDEN for a manager requesting a zone outside their own zoneIds", async () => {
+    await expect(
+      caller({ zoneIds: [OTHER_ZONE] }).manager.dashboard({ zoneId: ZONE })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("is FORBIDDEN for a non-manager principal", async () => {
+    await expect(caller({ role: "customer" }).manager.dashboard({ zoneId: ZONE })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.manager.dashboard({ zoneId: ZONE })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("returns NOT_IMPLEMENTED when repositories are not configured", async () => {
+    const anon = createCaller(
+      makeTestContext({ principal: { userId: MANAGER, role: "manager", zoneIds: [ZONE] } })
+    );
+    await expect(anon.manager.dashboard({ zoneId: ZONE })).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
+  });
+});

@@ -17,6 +17,7 @@ import {
   createInMemoryPromoRepo,
   createInMemoryPhotoRepo,
   createInMemoryChecklistRepo,
+  createInMemoryManagerDashboardRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -37,6 +38,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     promo: createInMemoryPromoRepo(),
     photo: createInMemoryPhotoRepo(),
     checklist: createInMemoryChecklistRepo(),
+    managerDashboard: createInMemoryManagerDashboardRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };

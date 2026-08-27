@@ -25,6 +25,7 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.job.getCustomerPhoneForSignOffOtp).toBe("function");
     expect(typeof ctx.repos?.photo.addPhoto).toBe("function");
     expect(typeof ctx.repos?.checklist.getTemplateForServiceItem).toBe("function");
+    expect(typeof ctx.repos?.managerDashboard.getZoneDashboard).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");
   });
 

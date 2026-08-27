@@ -31,3 +31,18 @@ export const workerProcedure = protectedProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx });
 });
+
+/** Requires an authenticated `manager` principal (e.g. `manager.dashboard`).
+ *  Zone-scoping (`assertZoneAccess`) is a separate, per-procedure check —
+ *  this only confirms the caller is a manager at all. */
+export const managerProcedure = protectedProcedure.use(({ ctx, next }) => {
+  try {
+    assertRole(ctx.principal, "manager");
+  } catch (err) {
+    if (err instanceof AccessDeniedError) {
+      throw new TRPCError({ code: "FORBIDDEN", message: err.message });
+    }
+    throw err;
+  }
+  return next({ ctx });
+});

@@ -1,15 +1,13 @@
-import { Button } from "@sayyed/ui";
+import { redirect } from "next/navigation";
+import { auth } from "../auth";
+import { DashboardClient } from "./dashboard-client";
 
-/**
- * Manager Portal — desktop-first operational command centre for a zone/hub
- * (PRD §7.3, §10). Scaffold placeholder only.
- */
-export default function Page() {
-  return (
-    <main className="portal">
-      <h1>Sayyed Car Care — Manager Portal</h1>
-      <p>Today&apos;s bookings, live worker map, SLA breaches and open escalations for your zone.</p>
-      <Button>Open dispatch board</Button>
-    </main>
-  );
+/** `/` (MGR-1) — server-gated on a real session (INF-3); no session
+ *  redirects to `/sign-in` before any dashboard data is ever fetched. */
+export default async function HomePage() {
+  const session = await auth();
+  if (!session?.user) {
+    redirect("/sign-in");
+  }
+  return <DashboardClient />;
 }

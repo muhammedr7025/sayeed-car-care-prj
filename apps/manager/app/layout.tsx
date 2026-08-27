@@ -1,6 +1,8 @@
 import type { ReactNode } from "react";
 import "@sayyed/ui/styles.css";
 import "./globals.css";
+import { Providers } from "../lib/providers";
+import { auth } from "../auth";
 
 export const metadata = {
   title: "Sayyed Car Care — Manager Portal",
@@ -12,10 +14,13 @@ export const viewport = {
   initialScale: 1,
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const session = await auth();
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>
+        <Providers session={session}>{children}</Providers>
+      </body>
     </html>
   );
 }
