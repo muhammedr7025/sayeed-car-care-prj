@@ -336,6 +336,9 @@ importers:
       '@sayyed/geo':
         specifier: workspace:*
         version: link:../geo
+      '@sayyed/invoicing':
+        specifier: workspace:*
+        version: link:../invoicing
       '@sayyed/payments':
         specifier: workspace:*
         version: link:../payments

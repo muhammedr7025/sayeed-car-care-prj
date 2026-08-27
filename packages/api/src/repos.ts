@@ -39,6 +39,8 @@ import type {
   ChecklistCompletion,
   ManagerDashboardRepo,
   ZoneDashboardSnapshot,
+  InvoiceRepo,
+  Invoice,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -59,6 +61,7 @@ export interface Repos {
   photo: PhotoRepo;
   checklist: ChecklistRepo;
   managerDashboard: ManagerDashboardRepo;
+  invoice: InvoiceRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -571,6 +574,27 @@ export function createInMemoryManagerDashboardRepo(
         openEscalations: 0,
       };
       return snapshot;
+    },
+  };
+}
+
+/** In-memory `InvoiceRepo` for tests and local dev. */
+export function createInMemoryInvoiceRepo(seed: Invoice[] = []): InvoiceRepo & { invoices: Invoice[] } {
+  const invoices = [...seed];
+  return {
+    invoices,
+    async getByBookingId(bookingId) {
+      return invoices.find((i) => i.bookingId === bookingId) ?? null;
+    },
+    async countInFinancialYear(financialYear) {
+      return invoices.filter((i) => i.number.includes(`/${financialYear}/`)).length;
+    },
+    async save({ invoice, pdfStorageKey }) {
+      const stored: Invoice = { ...invoice, pdfStorageKey };
+      const idx = invoices.findIndex((i) => i.bookingId === invoice.bookingId);
+      if (idx === -1) invoices.push(stored);
+      else invoices[idx] = stored;
+      return stored;
     },
   };
 }

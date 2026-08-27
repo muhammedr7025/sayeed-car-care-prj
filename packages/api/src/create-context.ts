@@ -18,6 +18,7 @@ import {
   createPrismaPhotoRepo,
   createPrismaChecklistRepo,
   createPrismaManagerDashboardRepo,
+  createPrismaInvoiceRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -59,6 +60,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     photo: createPrismaPhotoRepo(prisma),
     checklist: createPrismaChecklistRepo(prisma),
     managerDashboard: createPrismaManagerDashboardRepo(prisma),
+    invoice: createPrismaInvoiceRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {
@@ -82,5 +84,20 @@ export function createBaseContext(session?: SessionLike | null): Context {
       return { id: data.id };
     },
   };
-  return { principal: principalFromSession(session), prisma, otp, payments, repos, now: () => Date.now() };
+  const invoiceDelivery = {
+    deliver: ({ invoiceNumber, bookingId, toEmail }: { invoiceNumber: string; bookingId: string; toEmail: string | null }) => {
+      console.info(
+        `[invoice] ${invoiceNumber} for booking ${bookingId} → ${toEmail ?? "(no email on file)"} — wire storage (INF-7) + email (INF-6)`
+      );
+    },
+  };
+  return {
+    principal: principalFromSession(session),
+    prisma,
+    otp,
+    payments,
+    repos,
+    invoiceDelivery,
+    now: () => Date.now(),
+  };
 }

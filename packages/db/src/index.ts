@@ -30,3 +30,4 @@ export const prisma: PrismaClient = globalForPrisma.sayyedPrisma ?? new PrismaCl
 if (process.env.NODE_ENV !== "production") {
   globalForPrisma.sayyedPrisma = prisma;
 }
+export { createPrismaInvoiceRepo } from "./invoice-repo";

@@ -18,6 +18,7 @@ import {
   createInMemoryPhotoRepo,
   createInMemoryChecklistRepo,
   createInMemoryManagerDashboardRepo,
+  createInMemoryInvoiceRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -39,6 +40,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     photo: createInMemoryPhotoRepo(),
     checklist: createInMemoryChecklistRepo(),
     managerDashboard: createInMemoryManagerDashboardRepo(),
+    invoice: createInMemoryInvoiceRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };
@@ -52,6 +54,7 @@ export function makeTestContext(overrides: Partial<Context> = {}): Context {
     otp: null,
     repos: null,
     payments: null,
+    invoiceDelivery: null,
     now: () => 1_700_000_000_000,
     ...overrides,
   };

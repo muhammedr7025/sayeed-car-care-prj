@@ -43,6 +43,13 @@ export interface PaymentServices {
   keyId: string;
 }
 
+/** Delivers a generated invoice PDF out-of-band (INV-2) — email today,
+ *  WhatsApp later. The PDF bytes are real; real storage/transport is the
+ *  `INF-6`/`INF-7` gap, so the dev implementation just logs. */
+export interface InvoiceDelivery {
+  deliver: (args: { invoiceNumber: string; bookingId: string; pdf: Uint8Array; toEmail: string | null }) => Promise<void> | void;
+}
+
 /**
  * Request context for every tRPC procedure.
  *
@@ -57,6 +64,7 @@ export interface Context {
   otp: OtpServices | null;
   payments: PaymentServices | null;
   repos: Repos | null;
+  invoiceDelivery: InvoiceDelivery | null;
   /** Server clock (ms since epoch) — injected so time-dependent procedures are testable. */
   now: () => number;
 }
