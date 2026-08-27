@@ -32,7 +32,13 @@ describe("appRouter", () => {
         jobId: "job_1",
         from: "ARRIVED",
         to: "IN_PROGRESS",
-        guard: { beforePhotoAnglesCaptured: [], requiredBeforePhotoAngles: [...REQUIRED] },
+        guard: {
+          beforePhotoAnglesCaptured: [],
+          requiredBeforePhotoAngles: [...REQUIRED],
+          afterPhotoAnglesCaptured: [],
+          requiredAfterPhotoAngles: [],
+          signedOff: false,
+        },
       })
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
@@ -42,7 +48,13 @@ describe("appRouter", () => {
       jobId: "job_1",
       from: "ARRIVED",
       to: "IN_PROGRESS",
-      guard: { beforePhotoAnglesCaptured: [...REQUIRED], requiredBeforePhotoAngles: [...REQUIRED] },
+      guard: {
+        beforePhotoAnglesCaptured: [...REQUIRED],
+        requiredBeforePhotoAngles: [...REQUIRED],
+        afterPhotoAnglesCaptured: [],
+        requiredAfterPhotoAngles: [],
+        signedOff: false,
+      },
     });
     expect(result.status).toBe("IN_PROGRESS");
   });

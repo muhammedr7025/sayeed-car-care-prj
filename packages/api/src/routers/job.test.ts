@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 import { assertNoRawCustomerPhone } from "@sayyed/types";
 import type { JobQueueEntry, PhotoAsset } from "@sayyed/types";
+import { createInMemoryOtpStore } from "@sayyed/auth";
+import type { OtpServices } from "../context";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import { createInMemoryJobRepo, createInMemoryPhotoRepo } from "../repos";
@@ -93,11 +95,26 @@ const HUB_GEO = { lat: 12.9716, lng: 77.5946 };
 const NEARBY_GEO = { lat: 12.9718, lng: 77.5948 }; // a few metres away
 const FAR_GEO = { lat: 13.5, lng: 78.5 };
 
+/** A ready-to-use in-memory OTP config — `generateCode`/`generateId` are
+ *  deterministic so tests can assert on the exact challenge/code. */
+function makeOtp(sent: Array<{ phone: string; code: string }> = []): OtpServices {
+  let idN = 0;
+  return {
+    store: createInMemoryOtpStore(),
+    now: () => NOW,
+    sendCode: (phone, code) => {
+      sent.push({ phone, code });
+    },
+    config: { generateCode: () => "123456", generateId: () => `ch_${(idN += 1)}` },
+  };
+}
+
 function jobCaller(opts: {
   entries?: JobQueueEntry[];
   photos?: PhotoAsset[];
   role?: "worker" | "customer";
   userId?: string;
+  otp?: OtpServices | null;
 } = {}) {
   const jobRepo = createInMemoryJobRepo(opts.entries ?? [entry({ addressGeo: HUB_GEO })]);
   const photoRepo = createInMemoryPhotoRepo(opts.photos ?? []);
@@ -106,6 +123,7 @@ function jobCaller(opts: {
       principal: { userId: opts.userId ?? WORKER, role: opts.role ?? "worker", zoneIds: [] },
       repos: makeTestRepos({ job: jobRepo, photo: photoRepo }),
       now: () => NOW,
+      otp: opts.otp === undefined ? null : opts.otp,
     })
   );
   return { api, jobRepo, photoRepo };
@@ -264,5 +282,195 @@ describe("job.startWork — non-negotiable #2 (mandatory before-photos)", () => 
   it("requires authentication", async () => {
     const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
     await expect(anon.job.startWork({ jobId: "job_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("job.uploadAfterPhoto", () => {
+  const afterPhotoInput = {
+    jobId: "job_1",
+    angle: "FRONT" as const,
+    storageKey: "photos/job_1/after-front.jpg",
+    sha256: "b".repeat(64),
+    capturedAt: "2026-08-27T05:00:00Z",
+  };
+
+  it("persists an after-photo while the job is in progress", async () => {
+    const { api, photoRepo } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })] });
+    const result = await api.job.uploadAfterPhoto(afterPhotoInput);
+    expect(result.capturedAngles).toEqual(["FRONT"]);
+    expect(photoRepo.photos).toMatchObject([{ kind: "AFTER" }]);
+  });
+
+  it("also allows capture while ADDITIONAL_WORK is open", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ADDITIONAL_WORK" })] });
+    await expect(api.job.uploadAfterPhoto(afterPhotoInput)).resolves.toMatchObject({ complete: false });
+  });
+
+  it("rejects before the job has started", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ARRIVED" })] });
+    await expect(api.job.uploadAfterPhoto(afterPhotoInput)).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+  });
+
+  it("is idempotent — a retried upload of the same bytes doesn't duplicate", async () => {
+    const { api, photoRepo } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })] });
+    await api.job.uploadAfterPhoto(afterPhotoInput);
+    await api.job.uploadAfterPhoto(afterPhotoInput);
+    expect(photoRepo.photos).toHaveLength(1);
+  });
+
+  it("is FORBIDDEN for a job assigned to someone else", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS", workerId: "u_other" })] });
+    await expect(api.job.uploadAfterPhoto(afterPhotoInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("job.requestSignOffOtp", () => {
+  it("sends an OTP to the customer's phone — never returning it to the worker", async () => {
+    const sent: Array<{ phone: string; code: string }> = [];
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })], otp: makeOtp(sent) });
+
+    const result = await api.job.requestSignOffOtp({ jobId: "job_1" });
+
+    expect(result).toEqual({ challengeId: "ch_1", expiresAtMs: expect.any(Number) });
+    expect(result).not.toHaveProperty("phone");
+    expect(JSON.stringify(result)).not.toContain("9886124821");
+    expect(sent).toEqual([{ phone: "+919886124821", code: "123456" }]);
+  });
+
+  it("rejects before the job has started", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ARRIVED" })], otp: makeOtp() });
+    await expect(api.job.requestSignOffOtp({ jobId: "job_1" })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+  });
+
+  it("is NOT_IMPLEMENTED when OTP services aren't configured", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })] });
+    await expect(api.job.requestSignOffOtp({ jobId: "job_1" })).rejects.toMatchObject({
+      code: "NOT_IMPLEMENTED",
+    });
+  });
+
+  it("is FORBIDDEN for a job assigned to someone else", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS", workerId: "u_other" })], otp: makeOtp() });
+    await expect(api.job.requestSignOffOtp({ jobId: "job_1" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("job.signOff", () => {
+  it("records a signature sign-off", async () => {
+    const { api, jobRepo } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })] });
+    const result = await api.job.signOff({
+      jobId: "job_1",
+      method: "SIGNATURE",
+      storageKey: "signatures/job_1.png",
+    });
+    expect(result.signedOffAt).toBeTruthy();
+    expect((await jobRepo.getById("job_1"))?.signedOffAt).toBeTruthy();
+  });
+
+  it("records an OTP sign-off only once the code verifies", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })], otp: makeOtp() });
+    const { challengeId } = await api.job.requestSignOffOtp({ jobId: "job_1" });
+
+    await expect(
+      api.job.signOff({ jobId: "job_1", method: "OTP", challengeId, code: "000000" })
+    ).rejects.toThrow();
+
+    const result = await api.job.signOff({ jobId: "job_1", method: "OTP", challengeId, code: "123456" });
+    expect(result.signedOffAt).toBeTruthy();
+  });
+
+  it("rejects before the job has started", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ARRIVED" })] });
+    await expect(
+      api.job.signOff({ jobId: "job_1", method: "SIGNATURE", storageKey: "x" })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("is FORBIDDEN for a job assigned to someone else", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS", workerId: "u_other" })] });
+    await expect(
+      api.job.signOff({ jobId: "job_1", method: "SIGNATURE", storageKey: "x" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("job.complete — the handover-side sibling of non-negotiable #2 (JOB-5)", () => {
+  const requiredAngles = ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"] as const;
+  function afterPhotosFor(jobId: string): PhotoAsset[] {
+    return requiredAngles.map((angle, i) => ({
+      id: `after_${i}`,
+      jobId,
+      kind: "AFTER",
+      angle,
+      storageKey: `photos/${jobId}/after-${angle}.jpg`,
+      sha256: String(i).repeat(64).slice(0, 64),
+      capturedAt: "2026-08-27T05:05:00Z",
+    }));
+  }
+
+  it("rejects while after-photos are incomplete, even if signed off", async () => {
+    const { api, jobRepo } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })] });
+    await jobRepo.recordSignOff("job_1", "SIGNATURE", "2026-08-27T05:10:00Z", "sig.png");
+    await expect(api.job.complete({ jobId: "job_1" })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+    try {
+      await api.job.complete({ jobId: "job_1" });
+    } catch (err) {
+      expect((err as { message: string }).message).toContain("AFTER_PHOTOS_INCOMPLETE");
+    }
+  });
+
+  it("rejects when after-photos are complete but sign-off hasn't been recorded", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })], photos: afterPhotosFor("job_1") });
+    await expect(api.job.complete({ jobId: "job_1" })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+      message: expect.stringContaining("NOT_SIGNED_OFF"),
+    });
+  });
+
+  it("rejects even when the client sends a forged 'signedOff'-style flag — there is no such input field", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS" })], photos: afterPhotosFor("job_1") });
+    await expect(
+      api.job.complete({
+        jobId: "job_1",
+        // @ts-expect-error — proving a forged flag has no effect; it isn't in the schema
+        signedOff: true,
+      })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("allows COMPLETED once after-photos are complete and sign-off is recorded", async () => {
+    const { api, jobRepo } = jobCaller({
+      entries: [entry({ status: "IN_PROGRESS" })],
+      photos: afterPhotosFor("job_1"),
+    });
+    await jobRepo.recordSignOff("job_1", "SIGNATURE", "2026-08-27T05:10:00Z", "sig.png");
+
+    const result = await api.job.complete({ jobId: "job_1" });
+    expect(result.status).toBe("COMPLETED");
+  });
+
+  it("allows completion from ADDITIONAL_WORK too", async () => {
+    const { api, jobRepo } = jobCaller({
+      entries: [entry({ status: "ADDITIONAL_WORK" })],
+      photos: afterPhotosFor("job_1"),
+    });
+    await jobRepo.recordSignOff("job_1", "OTP", "2026-08-27T05:10:00Z");
+    await expect(api.job.complete({ jobId: "job_1" })).resolves.toMatchObject({ status: "COMPLETED" });
+  });
+
+  it("is FORBIDDEN for a job assigned to someone else", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "IN_PROGRESS", workerId: "u_other" })] });
+    await expect(api.job.complete({ jobId: "job_1" })).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.job.complete({ jobId: "job_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });

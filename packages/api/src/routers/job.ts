@@ -3,6 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { assertTransitionAllowed, JobTransitionError, type JobGuardContext } from "@sayyed/booking-engine";
 import { formatUtcOffset } from "@sayyed/slot-availability";
 import { isWithin } from "@sayyed/geo";
+import { requestOtp, verifyOtp, OtpError } from "@sayyed/auth";
 import {
   JobStatusSchema,
   BeforePhotoAngleSchema,
@@ -10,6 +11,7 @@ import {
   Sha256HexSchema,
   IsoDateTimeSchema,
   REQUIRED_BEFORE_PHOTO_ANGLES,
+  REQUIRED_AFTER_PHOTO_ANGLES,
   type WorkerJobCard,
   type JobDetail,
   type JobStatus,
@@ -21,13 +23,45 @@ import { DEFAULT_SCHEDULING } from "../scheduling-config";
 const jobGuardContextSchema = z.object({
   beforePhotoAnglesCaptured: z.array(BeforePhotoAngleSchema),
   requiredBeforePhotoAngles: z.array(BeforePhotoAngleSchema),
+  afterPhotoAnglesCaptured: z.array(BeforePhotoAngleSchema),
+  requiredAfterPhotoAngles: z.array(BeforePhotoAngleSchema),
+  signedOff: z.boolean(),
 });
 
 /** A worker must be within this many metres of the customer's address to
  *  mark ARRIVED (JOB-2) — same radius as the hub check-in geofence (WKR-1). */
 const ARRIVAL_RADIUS_METERS = 200;
 
-const NO_PHOTO_GUARD: JobGuardContext = { beforePhotoAnglesCaptured: [], requiredBeforePhotoAngles: [] };
+/** Statuses in which a worker may actively work a job — after-photos and
+ *  sign-off can only happen in this window (JOB-5), mirroring the
+ *  checklist's own active-status set. */
+const JOB_ACTIVE_STATUSES = new Set(["IN_PROGRESS", "ADDITIONAL_WORK"]);
+
+/** The parts of `JobGuardContext` irrelevant to whichever transition is
+ *  being checked — every guard call supplies the full shape, but only the
+ *  fields `assertTransitionAllowed` actually reads for that `from → to`
+ *  affect the outcome. */
+const EMPTY_GUARD: JobGuardContext = {
+  beforePhotoAnglesCaptured: [],
+  requiredBeforePhotoAngles: [],
+  afterPhotoAnglesCaptured: [],
+  requiredAfterPhotoAngles: [],
+  signedOff: false,
+};
+
+/** Map an `OtpError` to the right tRPC status; rethrow anything else — same
+ *  mapping as `auth.ts`'s `requestOtp`/`verifyOtp`, duplicated locally to
+ *  avoid a cross-router import. */
+function mapOtpError(err: unknown): never {
+  if (err instanceof OtpError) {
+    throw new TRPCError({
+      code: err.code === "RATE_LIMITED" ? "TOO_MANY_REQUESTS" : "BAD_REQUEST",
+      message: `${err.code}: ${err.message}`,
+      cause: err,
+    });
+  }
+  throw err;
+}
 
 /** Loads a job and asserts the caller owns it — shared by every job-execution
  *  procedure below. NOT_FOUND for an unknown job, FORBIDDEN for someone
@@ -43,7 +77,7 @@ async function assertOwnedJob(repos: Repos, jobId: string, workerId: string): Pr
 
 /** Runs the shared state-machine guard, mapping a `JobTransitionError` to the
  *  right tRPC code. */
-function assertJobTransition(from: JobStatus, to: JobStatus, guard: JobGuardContext = NO_PHOTO_GUARD): void {
+function assertJobTransition(from: JobStatus, to: JobStatus, guard: JobGuardContext = EMPTY_GUARD): void {
   try {
     assertTransitionAllowed(from, to, guard);
   } catch (err) {
@@ -217,10 +251,154 @@ export const jobRouter = router({
       const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
       const beforePhotoAnglesCaptured = await ctx.repos.photo.capturedAngles(input.jobId, "BEFORE");
       assertJobTransition(job.status, "IN_PROGRESS", {
+        ...EMPTY_GUARD,
         beforePhotoAnglesCaptured,
         requiredBeforePhotoAngles: REQUIRED_BEFORE_PHOTO_ANGLES,
       });
       return ctx.repos.job.setStatus(input.jobId, "IN_PROGRESS", new Date(ctx.now()).toISOString());
+    }),
+
+  /**
+   * Persists one after-photo (PRD §9.2, §9.4; JOB-5) — the handover-side
+   * mirror of `uploadBeforePhoto`. Only allowed while the job is actively
+   * being worked (`IN_PROGRESS`/`ADDITIONAL_WORK`); idempotent on
+   * `(jobId, sha256)` via the same `PhotoAsset` uniqueness guarantee.
+   */
+  uploadAfterPhoto: workerProcedure
+    .input(
+      z.object({
+        jobId: z.string().min(1),
+        angle: BeforePhotoAngleSchema,
+        storageKey: z.string().min(1),
+        sha256: Sha256HexSchema,
+        capturedAt: IsoDateTimeSchema,
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
+      if (!JOB_ACTIVE_STATUSES.has(job.status)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "NOT_IN_PROGRESS: after-photos can only be captured while the job is in progress",
+        });
+      }
+      const photo = await ctx.repos.photo.addPhoto({
+        jobId: input.jobId,
+        kind: "AFTER",
+        angle: input.angle,
+        storageKey: input.storageKey,
+        sha256: input.sha256,
+        capturedAt: input.capturedAt,
+      });
+      const capturedAngles = await ctx.repos.photo.capturedAngles(input.jobId, "AFTER");
+      return {
+        photo,
+        capturedAngles,
+        requiredAngles: REQUIRED_AFTER_PHOTO_ANGLES,
+        complete: REQUIRED_AFTER_PHOTO_ANGLES.every((a) => capturedAngles.includes(a)),
+      };
+    }),
+
+  /**
+   * Sends an OTP to the customer's phone for the "customer-absent" sign-off
+   * path (PRD §9.2; JOB-5). The phone itself never reaches this response —
+   * `getCustomerPhoneForSignOffOtp` is a dedicated repo method whose return
+   * shape can't be spread into a client-facing payload (non-negotiable #5).
+   */
+  requestSignOffOtp: workerProcedure
+    .input(z.object({ jobId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
+      if (!JOB_ACTIVE_STATUSES.has(job.status)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "NOT_IN_PROGRESS: sign-off can only be requested while the job is in progress",
+        });
+      }
+      if (!ctx.otp) throw new TRPCError({ code: "NOT_IMPLEMENTED", message: "OTP services not configured" });
+      const phone = await ctx.repos.job.getCustomerPhoneForSignOffOtp(input.jobId);
+      if (!phone) throw new TRPCError({ code: "NOT_FOUND", message: "no customer phone on file for this job" });
+
+      const result = await requestOtp({
+        phone,
+        nowMs: ctx.otp.now(),
+        store: ctx.otp.store,
+        config: ctx.otp.config,
+      }).catch(mapOtpError);
+      await ctx.otp.sendCode(phone, result.code);
+      return { challengeId: result.challengeId, expiresAtMs: result.expiresAtMs };
+    }),
+
+  /**
+   * Records handover sign-off (PRD §9.2; JOB-5) — a signature captured on
+   * the worker's device, or (customer absent) an OTP the customer reads out
+   * from their own phone. Either way this is the only way `Job.signedOffAt`
+   * is ever set; `job.complete` reads it back, never a client-sent flag.
+   */
+  signOff: workerProcedure
+    .input(
+      z.discriminatedUnion("method", [
+        z.object({ jobId: z.string().min(1), method: z.literal("SIGNATURE"), storageKey: z.string().min(1) }),
+        z.object({
+          jobId: z.string().min(1),
+          method: z.literal("OTP"),
+          challengeId: z.string().min(1),
+          code: z.string().regex(/^\d{4,8}$/),
+        }),
+      ])
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
+      if (!JOB_ACTIVE_STATUSES.has(job.status)) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "NOT_IN_PROGRESS: sign-off can only be recorded while the job is in progress",
+        });
+      }
+      const nowIso = new Date(ctx.now()).toISOString();
+      if (input.method === "SIGNATURE") {
+        return ctx.repos.job.recordSignOff(input.jobId, "SIGNATURE", nowIso, input.storageKey);
+      }
+      if (!ctx.otp) throw new TRPCError({ code: "NOT_IMPLEMENTED", message: "OTP services not configured" });
+      await verifyOtp({
+        challengeId: input.challengeId,
+        code: input.code,
+        nowMs: ctx.otp.now(),
+        store: ctx.otp.store,
+        config: ctx.otp.config,
+      }).catch(mapOtpError);
+      return ctx.repos.job.recordSignOff(input.jobId, "OTP", nowIso);
+    }),
+
+  /**
+   * "Complete job" (PRD §9.2, §9.4; JOB-5) —
+   * `{IN_PROGRESS,ADDITIONAL_WORK} → COMPLETED`. The handover-side sibling
+   * of `startWork`'s non-negotiable #2 guard: `afterPhotoAnglesCaptured` and
+   * `signedOff` are both computed here from persisted server state
+   * (`ctx.repos.photo`, `job.signedOffAt`) — this procedure's input schema
+   * is `{ jobId }` only, so neither can be forged by the client.
+   *
+   * Invoice generation, the completion report, and the customer
+   * notification (PRD §9.2) are triggered by `INV-1`/`INV-2`/`NOTIF-1`
+   * respectively — none of those exist yet, so this only flips the status;
+   * wiring the triggers is those tickets' job, not this one's.
+   */
+  complete: workerProcedure
+    .input(z.object({ jobId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
+      const afterPhotoAnglesCaptured = await ctx.repos.photo.capturedAngles(input.jobId, "AFTER");
+      assertJobTransition(job.status, "COMPLETED", {
+        ...EMPTY_GUARD,
+        afterPhotoAnglesCaptured,
+        requiredAfterPhotoAngles: REQUIRED_AFTER_PHOTO_ANGLES,
+        signedOff: job.signedOffAt != null,
+      });
+      return ctx.repos.job.setStatus(input.jobId, "COMPLETED", new Date(ctx.now()).toISOString());
     }),
 
   /**

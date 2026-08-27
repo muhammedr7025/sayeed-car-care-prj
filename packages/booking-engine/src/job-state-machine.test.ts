@@ -4,18 +4,25 @@ import {
   assertTransitionAllowed,
   canTransition,
   missingBeforePhotoAngles,
+  missingAfterPhotoAngles,
   JobTransitionError,
   type JobGuardContext,
 } from "./job-state-machine";
-import { REQUIRED_BEFORE_PHOTO_ANGLES } from "@sayyed/types";
+import { REQUIRED_BEFORE_PHOTO_ANGLES, REQUIRED_AFTER_PHOTO_ANGLES } from "@sayyed/types";
 
 const complete: JobGuardContext = {
   beforePhotoAnglesCaptured: [...REQUIRED_BEFORE_PHOTO_ANGLES],
   requiredBeforePhotoAngles: REQUIRED_BEFORE_PHOTO_ANGLES,
+  afterPhotoAnglesCaptured: [...REQUIRED_AFTER_PHOTO_ANGLES],
+  requiredAfterPhotoAngles: REQUIRED_AFTER_PHOTO_ANGLES,
+  signedOff: true,
 };
 const incomplete: JobGuardContext = {
   beforePhotoAnglesCaptured: ["FRONT", "REAR"],
   requiredBeforePhotoAngles: REQUIRED_BEFORE_PHOTO_ANGLES,
+  afterPhotoAnglesCaptured: [...REQUIRED_AFTER_PHOTO_ANGLES],
+  requiredAfterPhotoAngles: REQUIRED_AFTER_PHOTO_ANGLES,
+  signedOff: true,
 };
 
 describe("job state machine — transition table", () => {
@@ -85,7 +92,70 @@ describe("job state machine — before-photo gate (non-negotiable #2)", () => {
     expect(missingBeforePhotoAngles(complete)).toEqual([]);
   });
 
-  it("gates only ARRIVED → IN_PROGRESS on photos, not other transitions", () => {
+  it("gates only ARRIVED → IN_PROGRESS on before-photos, not other transitions", () => {
     expect(() => assertTransitionAllowed("IN_PROGRESS", "COMPLETED", incomplete)).not.toThrow();
+  });
+});
+
+describe("job state machine — after-photo + sign-off gate (JOB-5)", () => {
+  const missingAfter: JobGuardContext = { ...complete, afterPhotoAnglesCaptured: ["FRONT", "REAR"] };
+  const notSignedOff: JobGuardContext = { ...complete, signedOff: false };
+
+  it("REJECTS IN_PROGRESS → COMPLETED when the after-photo set is incomplete", () => {
+    try {
+      assertTransitionAllowed("IN_PROGRESS", "COMPLETED", missingAfter);
+      throw new Error("expected assertTransitionAllowed to throw");
+    } catch (err) {
+      expect(err).toBeInstanceOf(JobTransitionError);
+      expect((err as JobTransitionError).code).toBe("AFTER_PHOTOS_INCOMPLETE");
+    }
+  });
+
+  it("REJECTS ADDITIONAL_WORK → COMPLETED when the after-photo set is incomplete", () => {
+    expect(() => assertTransitionAllowed("ADDITIONAL_WORK", "COMPLETED", missingAfter)).toThrow(
+      JobTransitionError
+    );
+  });
+
+  it("REJECTS COMPLETED without sign-off, even with every after-photo present", () => {
+    try {
+      assertTransitionAllowed("IN_PROGRESS", "COMPLETED", notSignedOff);
+      throw new Error("expected assertTransitionAllowed to throw");
+    } catch (err) {
+      expect(err).toBeInstanceOf(JobTransitionError);
+      expect((err as JobTransitionError).code).toBe("NOT_SIGNED_OFF");
+    }
+  });
+
+  it("checks after-photos before sign-off (a caller sees the photo gap first)", () => {
+    const both: JobGuardContext = { ...missingAfter, signedOff: false };
+    expect(() => assertTransitionAllowed("IN_PROGRESS", "COMPLETED", both)).toThrow(
+      expect.objectContaining({ code: "AFTER_PHOTOS_INCOMPLETE" })
+    );
+  });
+
+  it("ALLOWS COMPLETED once after-photos are complete and sign-off is recorded", () => {
+    expect(() => assertTransitionAllowed("IN_PROGRESS", "COMPLETED", complete)).not.toThrow();
+    expect(() => assertTransitionAllowed("ADDITIONAL_WORK", "COMPLETED", complete)).not.toThrow();
+  });
+
+  it("ignores extra context properties — a client-sent 'signedOff: true' cannot be layered onto a false one", () => {
+    const spoofed = { ...notSignedOff, forceComplete: true } as JobGuardContext;
+    expect(() => assertTransitionAllowed("IN_PROGRESS", "COMPLETED", spoofed)).toThrow(JobTransitionError);
+  });
+
+  it("reports exactly which after-angles are still missing", () => {
+    expect([...missingAfterPhotoAngles(missingAfter)].sort()).toEqual(
+      ["INTERIOR_FRONT", "LEFT", "RIGHT"].sort()
+    );
+    expect(missingAfterPhotoAngles(complete)).toEqual([]);
+  });
+
+  it("does not gate IN_PROGRESS → ADDITIONAL_WORK on after-photos or sign-off", () => {
+    const nothingReady: JobGuardContext = {
+      ...missingAfter,
+      signedOff: false,
+    };
+    expect(() => assertTransitionAllowed("IN_PROGRESS", "ADDITIONAL_WORK", nothingReady)).not.toThrow();
   });
 });

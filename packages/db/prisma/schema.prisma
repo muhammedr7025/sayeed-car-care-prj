@@ -73,6 +73,11 @@ enum PhotoKind {
   AFTER
 }
 
+enum SignOffMethod {
+  SIGNATURE
+  OTP
+}
+
 enum PhotoAngle {
   FRONT
   REAR
@@ -356,6 +361,10 @@ model Job {
   durationMinutes       Int?
   // Pre-existing damage noted on arrival — liability protection (PRD §8.6, §16).
   conditionReport       String?
+  // Handover sign-off (JOB-5, PRD §9.2) — signature or OTP-confirmed absence.
+  signOffMethod         SignOffMethod?
+  signOffStorageKey     String?
+  signedOffAt           DateTime?
 
   photos                 PhotoAsset[]
   checklistCompletion    ChecklistCompletion?

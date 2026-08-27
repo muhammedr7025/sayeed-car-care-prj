@@ -22,9 +22,20 @@ export interface JobGuardContext {
   beforePhotoAnglesCaptured: readonly BeforePhotoAngle[];
   /** Angles the active service requires before work may start. */
   requiredBeforePhotoAngles: readonly BeforePhotoAngle[];
+  /** Angles for which an after-photo asset has been persisted for this job. */
+  afterPhotoAnglesCaptured: readonly BeforePhotoAngle[];
+  /** Angles the active service requires before the job can be completed. */
+  requiredAfterPhotoAngles: readonly BeforePhotoAngle[];
+  /** Customer (or OTP-authenticated stand-in) sign-off has been recorded
+   *  server-side (JOB-5) — never a client-suppliable "I signed" flag alone. */
+  signedOff: boolean;
 }
 
-export type JobTransitionErrorCode = "ILLEGAL_TRANSITION" | "BEFORE_PHOTOS_INCOMPLETE";
+export type JobTransitionErrorCode =
+  | "ILLEGAL_TRANSITION"
+  | "BEFORE_PHOTOS_INCOMPLETE"
+  | "AFTER_PHOTOS_INCOMPLETE"
+  | "NOT_SIGNED_OFF";
 
 export class JobTransitionError extends Error {
   constructor(
@@ -49,13 +60,22 @@ export function missingBeforePhotoAngles(ctx: JobGuardContext): BeforePhotoAngle
   return ctx.requiredBeforePhotoAngles.filter((angle) => !captured.has(angle));
 }
 
+/** Required after-photo angles not yet present in the captured set (JOB-5). */
+export function missingAfterPhotoAngles(ctx: JobGuardContext): BeforePhotoAngle[] {
+  const captured = new Set(ctx.afterPhotoAnglesCaptured);
+  return ctx.requiredAfterPhotoAngles.filter((angle) => !captured.has(angle));
+}
+
 /**
  * Server-side guard. Throws `JobTransitionError` unless `from → to` is legal AND
  * every guard for `to` passes.
  *
- * The ARRIVED → IN_PROGRESS guard is the mandatory before-photo check. It reads
- * only what the server has persisted (`beforePhotoAnglesCaptured`); there is no
- * client-supplied "photos complete" parameter, so the UI cannot wave it through.
+ * The ARRIVED → IN_PROGRESS guard is the mandatory before-photo check
+ * (non-negotiable #2). The `{IN_PROGRESS,ADDITIONAL_WORK} → COMPLETED` guard
+ * is its handover-side sibling (JOB-5): mandatory after-photos, then
+ * sign-off. Both read only what the server has persisted
+ * (`*PhotoAnglesCaptured`, `signedOff`); there is no client-supplied
+ * "complete"/"signed" parameter, so the UI cannot wave either through.
  */
 export function assertTransitionAllowed(
   from: JobStatus,
@@ -80,6 +100,21 @@ export function assertTransitionAllowed(
         from,
         to
       );
+    }
+  }
+
+  if ((from === "IN_PROGRESS" || from === "ADDITIONAL_WORK") && to === "COMPLETED") {
+    const missing = missingAfterPhotoAngles(ctx);
+    if (missing.length > 0) {
+      throw new JobTransitionError(
+        `after-photo set incomplete — missing: ${missing.join(", ")}`,
+        "AFTER_PHOTOS_INCOMPLETE",
+        from,
+        to
+      );
+    }
+    if (!ctx.signedOff) {
+      throw new JobTransitionError("job has not been signed off", "NOT_SIGNED_OFF", from, to);
     }
   }
 }

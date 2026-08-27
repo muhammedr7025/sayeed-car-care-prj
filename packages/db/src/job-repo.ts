@@ -29,6 +29,7 @@ function toDetail(row: PrismaJob & { booking: PrismaBooking & { address: PrismaA
     serviceItemId: row.booking.serviceItemId,
     startedAt: row.startedAt ? row.startedAt.toISOString() : null,
     durationMinutes: row.durationMinutes ?? null,
+    signedOffAt: row.signedOffAt ? row.signedOffAt.toISOString() : null,
   };
 }
 
@@ -95,6 +96,25 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
         include: { booking: { include: { address: true } } },
       });
       return toDetail(row);
+    },
+    async recordSignOff(jobId, method, atIso, storageKey) {
+      const row = await prisma.job.update({
+        where: { id: jobId },
+        data: {
+          signOffMethod: method,
+          signedOffAt: new Date(atIso),
+          ...(storageKey ? { signOffStorageKey: storageKey } : {}),
+        },
+        include: { booking: { include: { address: true } } },
+      });
+      return toDetail(row);
+    },
+    async getCustomerPhoneForSignOffOtp(jobId) {
+      const row = await prisma.job.findUnique({
+        where: { id: jobId },
+        select: { booking: { select: { customer: { select: { phone: true } } } } },
+      });
+      return row?.booking.customer.phone ?? null;
     },
   };
 }

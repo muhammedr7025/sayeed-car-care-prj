@@ -53,6 +53,13 @@ export const REQUIRED_BEFORE_PHOTO_ANGLES: readonly BeforePhotoAngle[] = [
 ] as const;
 
 /**
+ * Angles that must be present before `IN_PROGRESS`/`ADDITIONAL_WORK` →
+ * `COMPLETED` is allowed (JOB-5) — the same angles as the before-photo set,
+ * mirrored, so the customer gets a matching before/after comparison.
+ */
+export const REQUIRED_AFTER_PHOTO_ANGLES: readonly BeforePhotoAngle[] = REQUIRED_BEFORE_PHOTO_ANGLES;
+
+/**
  * Booking lifecycle (PRD §5, §12). Distinct from JOB_STATUSES — a Booking is
  * IN_SERVICE while its Job walks the job execution stepper.
  */
@@ -83,3 +90,8 @@ export const SERVICE_TIERS = [
   "MAINTENANCE_PLAN",
 ] as const;
 export type ServiceTier = (typeof SERVICE_TIERS)[number];
+
+/** How handover sign-off was recorded (JOB-5, PRD §9.2): the customer signs
+ *  in person, or — when absent — confirms via an OTP sent to their phone. */
+export const SIGN_OFF_METHODS = ["SIGNATURE", "OTP"] as const;
+export type SignOffMethod = (typeof SIGN_OFF_METHODS)[number];

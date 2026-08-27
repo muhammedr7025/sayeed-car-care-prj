@@ -27,6 +27,7 @@ import type {
   ShiftCheckIn,
   JobRepo,
   JobQueueEntry,
+  JobDetail,
   PromoRepo,
   PromoLookup,
   PhotoRepo,
@@ -293,8 +294,29 @@ export function createInMemoryShiftRepo(seed: ShiftCheckIn[] = []): ShiftRepo & 
 }
 
 /** In-memory `JobRepo` for tests and local dev. */
+function jobEntryToDetail(e: JobQueueEntry): JobDetail {
+  return {
+    id: e.jobId,
+    bookingId: e.bookingId,
+    workerId: e.workerId,
+    status: e.status,
+    addressGeo: e.addressGeo,
+    addressLine: e.addressLine,
+    serviceItemId: e.serviceItemId,
+    startedAt: e.startedAt ?? null,
+    durationMinutes: e.durationMinutes ?? null,
+    signedOffAt: e.signedOffAt ?? null,
+  };
+}
+
 export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
   const entries = [...seed];
+  function update(jobId: string, patch: Partial<JobQueueEntry>): JobDetail {
+    const index = entries.findIndex((e) => e.jobId === jobId);
+    if (index === -1) throw new Error(`job ${jobId} not found`);
+    entries[index] = { ...entries[index], ...patch } as JobQueueEntry;
+    return jobEntryToDetail(entries[index] as JobQueueEntry);
+  }
   return {
     async listQueueForWorker(workerId, rangeStartIso, rangeEndIso) {
       const start = Date.parse(rangeStartIso);
@@ -311,56 +333,19 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
     },
     async getById(jobId) {
       const found = entries.find((e) => e.jobId === jobId);
-      if (!found) return null;
-      return {
-        id: found.jobId,
-        bookingId: found.bookingId,
-        workerId: found.workerId,
-        status: found.status,
-        addressGeo: found.addressGeo,
-        addressLine: found.addressLine,
-        serviceItemId: found.serviceItemId,
-        startedAt: found.startedAt ?? null,
-        durationMinutes: found.durationMinutes ?? null,
-      };
+      return found ? jobEntryToDetail(found) : null;
     },
     async setStatus(jobId, status, atIso) {
-      const index = entries.findIndex((e) => e.jobId === jobId);
-      if (index === -1) throw new Error(`job ${jobId} not found`);
-      const updated: JobQueueEntry = {
-        ...entries[index],
-        status,
-        ...(status === "IN_PROGRESS" ? { startedAt: atIso } : {}),
-      } as JobQueueEntry;
-      entries[index] = updated;
-      return {
-        id: updated.jobId,
-        bookingId: updated.bookingId,
-        workerId: updated.workerId,
-        status: updated.status,
-        addressGeo: updated.addressGeo,
-        addressLine: updated.addressLine,
-        serviceItemId: updated.serviceItemId,
-        startedAt: updated.startedAt ?? null,
-        durationMinutes: updated.durationMinutes ?? null,
-      };
+      return update(jobId, { status, ...(status === "IN_PROGRESS" ? { startedAt: atIso } : {}) });
     },
     async setDurationMinutes(jobId, minutes) {
-      const index = entries.findIndex((e) => e.jobId === jobId);
-      if (index === -1) throw new Error(`job ${jobId} not found`);
-      const updated: JobQueueEntry = { ...entries[index], durationMinutes: minutes } as JobQueueEntry;
-      entries[index] = updated;
-      return {
-        id: updated.jobId,
-        bookingId: updated.bookingId,
-        workerId: updated.workerId,
-        status: updated.status,
-        addressGeo: updated.addressGeo,
-        addressLine: updated.addressLine,
-        serviceItemId: updated.serviceItemId,
-        startedAt: updated.startedAt ?? null,
-        durationMinutes: updated.durationMinutes ?? null,
-      };
+      return update(jobId, { durationMinutes: minutes });
+    },
+    async recordSignOff(jobId, method, atIso, storageKey) {
+      return update(jobId, { signedOffAt: atIso, signOffMethod: method, ...(storageKey ? { signOffStorageKey: storageKey } : {}) });
+    },
+    async getCustomerPhoneForSignOffOtp(jobId) {
+      return entries.find((e) => e.jobId === jobId)?.customerPhone ?? null;
     },
   };
 }

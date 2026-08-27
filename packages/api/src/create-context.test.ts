@@ -21,6 +21,8 @@ describe("createBaseContext", () => {
     expect(typeof ctx.repos?.promo.findActiveByCode).toBe("function");
     expect(typeof ctx.repos?.job.getById).toBe("function");
     expect(typeof ctx.repos?.job.setDurationMinutes).toBe("function");
+    expect(typeof ctx.repos?.job.recordSignOff).toBe("function");
+    expect(typeof ctx.repos?.job.getCustomerPhoneForSignOffOtp).toBe("function");
     expect(typeof ctx.repos?.photo.addPhoto).toBe("function");
     expect(typeof ctx.repos?.checklist.getTemplateForServiceItem).toBe("function");
     expect(typeof ctx.payments?.createOrder).toBe("function");

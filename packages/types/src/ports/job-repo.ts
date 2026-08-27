@@ -1,4 +1,4 @@
-import type { JobStatus, VehicleSegment } from "../domain";
+import type { JobStatus, VehicleSegment, SignOffMethod } from "../domain";
 import type { GeoPoint } from "../primitives";
 
 /**
@@ -26,11 +26,16 @@ export interface JobQueueEntry {
   /** Set once the job enters `IN_PROGRESS` — the checklist timer's start. */
   startedAt?: string;
   durationMinutes?: number;
+  signedOffAt?: string;
+  signOffMethod?: SignOffMethod;
+  signOffStorageKey?: string;
 }
 
-/** A single job's execution-relevant detail (JOB-2/JOB-3/JOB-4) — enough to
- *  check ownership, geofence arrival, drive the status transition, and feed
- *  the checklist timer. */
+/** A single job's execution-relevant detail (JOB-2/JOB-3/JOB-4/JOB-5) —
+ *  enough to check ownership, geofence arrival, drive the status transition,
+ *  and feed the checklist timer. Deliberately excludes raw customer contact
+ *  data (non-negotiable #5) — several procedures return this shape
+ *  directly, so nothing unsafe may ever be added here. */
 export interface JobDetail {
   id: string;
   bookingId: string;
@@ -41,6 +46,8 @@ export interface JobDetail {
   serviceItemId: string;
   startedAt: string | null;
   durationMinutes: number | null;
+  /** Handover sign-off timestamp (JOB-5) — `null` until recorded. */
+  signedOffAt: string | null;
 }
 
 export interface JobRepo {
@@ -66,4 +73,14 @@ export interface JobRepo {
    *  marked complete — computed server-side from `startedAt`, never
    *  client-supplied. */
   setDurationMinutes(jobId: string, minutes: number): Promise<JobDetail>;
+  /** Persists handover sign-off (JOB-5) — signature (with a storage key
+   *  placeholder pending `INF-7`) or an OTP-verified confirmation. */
+  recordSignOff(jobId: string, method: SignOffMethod, atIso: string, storageKey?: string): Promise<JobDetail>;
+  /**
+   * The customer's raw phone number, for dispatching a sign-off OTP only
+   * (JOB-5) — never returned in any router response (non-negotiable #5).
+   * Distinct from `getById`/`JobDetail` specifically so that shape can never
+   * carry it.
+   */
+  getCustomerPhoneForSignOffOtp(jobId: string): Promise<string | null>;
 }

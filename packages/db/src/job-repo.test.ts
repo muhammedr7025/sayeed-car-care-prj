@@ -121,6 +121,7 @@ describe("createPrismaJobRepo", () => {
       serviceItemId: "svc_premium_wash",
       startedAt: null,
       durationMinutes: null,
+      signedOffAt: null,
     });
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: "job_1" },
@@ -200,5 +201,69 @@ describe("createPrismaJobRepo", () => {
       expect.objectContaining({ where: { id: "job_1" }, data: { durationMinutes: 33 } })
     );
     expect(detail.durationMinutes).toBe(33);
+  });
+
+  it("recordSignOff persists the method, timestamp, and an optional storage key (JOB-5)", async () => {
+    const update = vi.fn(async () => ({
+      ...jobRow(),
+      status: "IN_PROGRESS",
+      signedOffAt: new Date("2026-08-27T05:10:00.000Z"),
+      booking: { serviceItemId: "svc_premium_wash", address: { line: "L", lat: 1, lng: 2 } },
+    }));
+    const prisma = { job: { update } } as unknown as PrismaClient;
+
+    const detail = await createPrismaJobRepo(prisma).recordSignOff(
+      "job_1",
+      "SIGNATURE",
+      "2026-08-27T05:10:00.000Z",
+      "signatures/job_1.png"
+    );
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: "job_1" },
+        data: {
+          signOffMethod: "SIGNATURE",
+          signedOffAt: new Date("2026-08-27T05:10:00.000Z"),
+          signOffStorageKey: "signatures/job_1.png",
+        },
+      })
+    );
+    expect(detail.signedOffAt).toBe("2026-08-27T05:10:00.000Z");
+  });
+
+  it("recordSignOff omits the storage key for an OTP sign-off", async () => {
+    const update = vi.fn(async () => ({
+      ...jobRow(),
+      signedOffAt: new Date("2026-08-27T05:10:00.000Z"),
+      booking: { serviceItemId: "svc_premium_wash", address: { line: "L", lat: 1, lng: 2 } },
+    }));
+    const prisma = { job: { update } } as unknown as PrismaClient;
+
+    await createPrismaJobRepo(prisma).recordSignOff("job_1", "OTP", "2026-08-27T05:10:00.000Z");
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: { signOffMethod: "OTP", signedOffAt: new Date("2026-08-27T05:10:00.000Z") },
+      })
+    );
+  });
+
+  it("getCustomerPhoneForSignOffOtp returns the raw phone for internal OTP dispatch only", async () => {
+    const findUnique = vi.fn(async () => ({ booking: { customer: { phone: "+919886124821" } } }));
+    const prisma = { job: { findUnique } } as unknown as PrismaClient;
+
+    const phone = await createPrismaJobRepo(prisma).getCustomerPhoneForSignOffOtp("job_1");
+
+    expect(phone).toBe("+919886124821");
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: "job_1" },
+      select: { booking: { select: { customer: { select: { phone: true } } } } },
+    });
+  });
+
+  it("getCustomerPhoneForSignOffOtp returns null for an unknown job", async () => {
+    const prisma = { job: { findUnique: vi.fn(async () => null) } } as unknown as PrismaClient;
+    expect(await createPrismaJobRepo(prisma).getCustomerPhoneForSignOffOtp("nope")).toBeNull();
   });
 });
