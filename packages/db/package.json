@@ -23,7 +23,8 @@
   },
   "dependencies": {
     "@prisma/client": "^6.1.0",
-    "@sayyed/auth": "workspace:*"
+    "@sayyed/auth": "workspace:*",
+    "@sayyed/types": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.10.2",

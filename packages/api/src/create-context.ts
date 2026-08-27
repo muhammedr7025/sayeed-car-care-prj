@@ -1,5 +1,6 @@
-import { prisma, createPrismaOtpStore } from "@sayyed/db";
+import { prisma, createPrismaOtpStore, createPrismaVehicleRepo } from "@sayyed/db";
 import type { Context, OtpServices } from "./context";
+import type { Repos } from "./repos";
 
 /**
  * Base tRPC context shared by every portal's route handler.
@@ -16,5 +17,8 @@ export function createBaseContext(_req?: Request): Context {
       console.info(`[otp] code ${code} for ${phone} — wire the Notification Engine`);
     },
   };
-  return { principal: null, prisma, otp };
+  const repos: Repos = {
+    vehicle: createPrismaVehicleRepo(prisma),
+  };
+  return { principal: null, prisma, otp, repos };
 }

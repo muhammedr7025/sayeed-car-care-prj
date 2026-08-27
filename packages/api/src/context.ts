@@ -1,5 +1,6 @@
 import type { Principal, OtpStore, OtpConfig } from "@sayyed/auth";
 import type { PrismaClient } from "@sayyed/db";
+import type { Repos } from "./repos";
 
 /** OTP dependencies for the `auth` router — wired per portal in Phase 1. */
 export interface OtpServices {
@@ -23,4 +24,5 @@ export interface Context {
   principal: Principal | null;
   prisma: PrismaClient | null;
   otp: OtpServices | null;
+  repos: Repos | null;
 }

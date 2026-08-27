@@ -11,6 +11,7 @@ function makeCtx(configOverride: OtpConfig = {}) {
   const context: Context = {
     principal: null,
     prisma: null,
+    repos: null,
     otp: {
       store: createInMemoryOtpStore(),
       now: () => 1_700_000_000_000,
@@ -70,7 +71,7 @@ describe("auth router", () => {
   });
 
   it("returns NOT_IMPLEMENTED when OTP services are not configured", async () => {
-    const caller = createCaller({ principal: null, prisma: null, otp: null });
+    const caller = createCaller({ principal: null, prisma: null, otp: null, repos: null });
     await expect(caller.auth.requestOtp({ phone: "+919886100000" })).rejects.toMatchObject({
       code: "NOT_IMPLEMENTED",
     });
