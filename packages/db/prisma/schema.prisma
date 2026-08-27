@@ -78,6 +78,11 @@ enum SignOffMethod {
   OTP
 }
 
+enum PaymentMode {
+  PAY_NOW
+  PAY_AFTER
+}
+
 enum PhotoAngle {
   FRONT
   REAR
@@ -217,6 +222,8 @@ model Zone {
   active         Boolean  @default(true)
   // Worker slots available per overlapping time window (Admin capacity planning, PRD §11.2).
   workerCapacity Int      @default(0)
+  // Whether this zone offers pay-after-service (PAY-3) — admin-configurable (ADM-2).
+  payAfterEnabled Boolean @default(false)
   geofence       Json
   createdAt      DateTime @default(now())
 
@@ -339,6 +346,7 @@ model Booking {
   totalPaise    Int
   promoCode     String?
   paymentId     String?
+  paymentMode   PaymentMode        @default(PAY_NOW)
   createdAt     DateTime           @default(now())
 
   job      Job?

@@ -14,6 +14,7 @@ function fromRow(row: PrismaBooking): Booking {
     status: row.status,
     priceTraceId: row.priceTraceId,
     totalPaise: row.totalPaise,
+    paymentMode: row.paymentMode,
     ...(row.promoCode != null ? { promoCode: row.promoCode } : {}),
     ...(row.paymentId != null ? { paymentId: row.paymentId } : {}),
     createdAt: row.createdAt.toISOString(),
@@ -51,6 +52,14 @@ export function createPrismaBookingRepo(prisma: PrismaClient): BookingRepo {
     },
     async setStatus(id, status) {
       return fromRow(await prisma.booking.update({ where: { id }, data: { status } }));
+    },
+    async confirmPayAfter(id) {
+      return fromRow(
+        await prisma.booking.update({
+          where: { id },
+          data: { status: "CONFIRMED", paymentMode: "PAY_AFTER" },
+        })
+      );
     },
   };
 }

@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { calculatePrice } from "@sayyed/pricing-engine";
 import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
-import { VehicleSegmentSchema } from "@sayyed/types";
+import { VehicleSegmentSchema, PaymentModeSchema } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
@@ -130,7 +130,12 @@ export const bookingRouter = router({
    * capture (PAY-2) drives PENDING_PAYMENT → CONFIRMED.
    */
   confirm: protectedProcedure
-    .input(z.object({ bookingId: z.string().min(1) }))
+    .input(
+      z.object({
+        bookingId: z.string().min(1),
+        paymentMode: PaymentModeSchema.default("PAY_NOW"),
+      })
+    )
     .mutation(async ({ ctx, input }) => {
       assertRepos(ctx);
       const customerId = ctx.principal.userId;
@@ -182,6 +187,28 @@ export const bookingRouter = router({
           throw new TRPCError({ code: "CONFLICT", message: `${err.reason}: slot no longer bookable` });
         }
         throw err;
+      }
+
+      // Pay-after-service (PAY-3): only where the zone enables it; the booking
+      // skips PENDING_PAYMENT and confirms now — the detailer collects
+      // cash/UPI at completion.
+      if (input.paymentMode === "PAY_AFTER") {
+        const payAfterAllowed = await scheduling.zonePayAfterEnabled(zoneId);
+        if (!payAfterAllowed) {
+          throw new TRPCError({
+            code: "PRECONDITION_FAILED",
+            message: "PAY_AFTER_NOT_ALLOWED: pay-after-service is not offered in this zone",
+          });
+        }
+        try {
+          assertBookingTransitionAllowed(booking.status, "CONFIRMED", { payAfterAllowed: true });
+        } catch (err) {
+          if (err instanceof BookingTransitionError) {
+            throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${err.code}: ${err.message}` });
+          }
+          throw err;
+        }
+        return bookingRepo.confirmPayAfter(booking.id);
       }
 
       try {

@@ -69,4 +69,31 @@ describe("booking lifecycle — prepay gate (PRD §6)", () => {
     expect(() => assertBookingTransitionAllowed("DRAFT", "PENDING_PAYMENT")).not.toThrow();
     expect(() => assertBookingTransitionAllowed("WORKER_ASSIGNED", "IN_SERVICE")).not.toThrow();
   });
+
+  describe("pay-after-service (PAY-3): DRAFT → CONFIRMED", () => {
+    it("rejects it unless the zone allows pay-after", () => {
+      try {
+        assertBookingTransitionAllowed("DRAFT", "CONFIRMED");
+        throw new Error("expected assertBookingTransitionAllowed to throw");
+      } catch (err) {
+        expect(err).toBeInstanceOf(BookingTransitionError);
+        expect((err as BookingTransitionError).code).toBe("PAY_AFTER_NOT_ALLOWED");
+      }
+      expect(() =>
+        assertBookingTransitionAllowed("DRAFT", "CONFIRMED", { payAfterAllowed: false })
+      ).toThrow(/pay-after/i);
+    });
+
+    it("allows it when the zone allows pay-after", () => {
+      expect(() =>
+        assertBookingTransitionAllowed("DRAFT", "CONFIRMED", { payAfterAllowed: true })
+      ).not.toThrow();
+    });
+
+    it("still requires captured payment for the normal PENDING_PAYMENT → CONFIRMED path", () => {
+      expect(() =>
+        assertBookingTransitionAllowed("PENDING_PAYMENT", "CONFIRMED", { payAfterAllowed: true })
+      ).toThrow(/payment/i);
+    });
+  });
 });

@@ -175,6 +175,7 @@ describe("booking.confirm", () => {
     status: "DRAFT",
     priceTraceId: "pt_x",
     totalPaise: 380_000,
+    paymentMode: "PAY_NOW",
     createdAt: "2026-08-20T00:00:00Z",
     ...over,
   });
@@ -205,6 +206,27 @@ describe("booking.confirm", () => {
 
   it("moves a DRAFT to PENDING_PAYMENT when the slot is still bookable", async () => {
     const out = await caller().booking.confirm({ bookingId: "bk_1" });
+    expect(out.status).toBe("PENDING_PAYMENT");
+  });
+
+  it("pay-after (PAY-3): confirms directly to CONFIRMED where the zone allows it", async () => {
+    const out = await caller({
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+    }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" });
+    expect(out.status).toBe("CONFIRMED");
+    expect(out.paymentMode).toBe("PAY_AFTER");
+  });
+
+  it("pay-after (PAY-3): PRECONDITION_FAILED when the zone does not allow it", async () => {
+    await expect(
+      caller().booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("pay-now is still the default when no paymentMode is passed", async () => {
+    const out = await caller({
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+    }).booking.confirm({ bookingId: "bk_1" });
     expect(out.status).toBe("PENDING_PAYMENT");
   });
 
@@ -275,6 +297,7 @@ describe("booking.get", () => {
     status: "CONFIRMED",
     priceTraceId: "pt_x",
     totalPaise: 380_000,
+    paymentMode: "PAY_NOW",
     createdAt: "2026-08-20T00:00:00Z",
     ...over,
   });

@@ -137,6 +137,7 @@ export interface InMemorySchedulingSeed {
   activeZoneIds?: readonly string[];
   capacityByZone?: Readonly<Record<string, number>>;
   assignments?: readonly { zoneId: string; startsAt: string; endsAt: string }[];
+  payAfterZoneIds?: readonly string[];
 }
 
 /** In-memory `SchedulingRepo` for tests and local dev. */
@@ -144,6 +145,7 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
   const active = new Set(seed.activeZoneIds ?? []);
   const capacity = seed.capacityByZone ?? {};
   const assignments = seed.assignments ?? [];
+  const payAfterZones = new Set(seed.payAfterZoneIds ?? []);
 
   return {
     async isZoneActive(zoneId) {
@@ -151,6 +153,9 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
     },
     async zoneCapacity(zoneId) {
       return capacity[zoneId] ?? 0;
+    },
+    async zonePayAfterEnabled(zoneId) {
+      return payAfterZones.has(zoneId);
     },
     async overlappingAssignments(zoneId, startsAtIso, endsAtIso) {
       const start = Date.parse(startsAtIso);
@@ -487,6 +492,7 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
         status: "DRAFT",
         priceTraceId: draft.priceTraceId,
         totalPaise: draft.totalPaise,
+        paymentMode: "PAY_NOW",
         ...(draft.promoCode ? { promoCode: draft.promoCode } : {}),
         createdAt: new Date().toISOString(),
       };
@@ -504,6 +510,13 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
       const found = byId.get(id);
       if (!found) throw new Error(`booking ${id} not found`);
       const updated = { ...found, status };
+      byId.set(id, updated);
+      return updated;
+    },
+    async confirmPayAfter(id: string) {
+      const found = byId.get(id);
+      if (!found) throw new Error(`booking ${id} not found`);
+      const updated: Booking = { ...found, status: "CONFIRMED", paymentMode: "PAY_AFTER" };
       byId.set(id, updated);
       return updated;
     },

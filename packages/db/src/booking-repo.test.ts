@@ -17,6 +17,7 @@ const row = (over: Partial<PrismaBooking> = {}): PrismaBooking =>
     totalPaise: 420_000,
     promoCode: null,
     paymentId: null,
+    paymentMode: "PAY_NOW",
     createdAt: new Date("2026-08-20T00:00:00.000Z"),
     ...over,
   }) as PrismaBooking;
@@ -96,6 +97,18 @@ describe("createPrismaBookingRepo", () => {
     store.set("bk_1", row({ id: "bk_1" }));
     const updated = await createPrismaBookingRepo(prisma).setStatus("bk_1", "PENDING_PAYMENT");
     expect(updated.status).toBe("PENDING_PAYMENT");
+  });
+
+  it("confirmPayAfter sets status CONFIRMED and paymentMode PAY_AFTER together (PAY-3)", async () => {
+    const { prisma, store } = mockPrisma();
+    store.set("bk_1", row({ id: "bk_1" }));
+    const updated = await createPrismaBookingRepo(prisma).confirmPayAfter("bk_1");
+    expect(updated.status).toBe("CONFIRMED");
+    expect(updated.paymentMode).toBe("PAY_AFTER");
+    expect(prisma.booking.update).toHaveBeenCalledWith({
+      where: { id: "bk_1" },
+      data: { status: "CONFIRMED", paymentMode: "PAY_AFTER" },
+    });
   });
 
   it("getById is unscoped (no customerId) and returns null when missing", async () => {

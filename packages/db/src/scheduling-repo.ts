@@ -21,6 +21,13 @@ export function createPrismaSchedulingRepo(prisma: PrismaClient): SchedulingRepo
       });
       return zone?.workerCapacity ?? 0;
     },
+    async zonePayAfterEnabled(zoneId) {
+      const zone = await prisma.zone.findUnique({
+        where: { id: zoneId },
+        select: { payAfterEnabled: true },
+      });
+      return zone?.payAfterEnabled ?? false;
+    },
     async overlappingAssignments(zoneId, startsAtIso, endsAtIso) {
       return prisma.booking.count({
         where: {

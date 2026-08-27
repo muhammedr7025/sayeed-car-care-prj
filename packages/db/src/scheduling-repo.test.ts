@@ -3,7 +3,7 @@ import type { PrismaClient } from "@prisma/client";
 import { createPrismaSchedulingRepo } from "./scheduling-repo";
 
 function mockPrisma(opts: {
-  zone?: { active?: boolean; workerCapacity?: number } | null;
+  zone?: { active?: boolean; workerCapacity?: number; payAfterEnabled?: boolean } | null;
   bookingCount?: number;
 }) {
   const bookingWhere: Array<Record<string, unknown>> = [];
@@ -36,6 +36,15 @@ describe("createPrismaSchedulingRepo", () => {
     const b = createPrismaSchedulingRepo(mockPrisma({ zone: null }).prisma);
     expect(await a.zoneCapacity("z1")).toBe(4);
     expect(await b.zoneCapacity("z1")).toBe(0);
+  });
+
+  it("zonePayAfterEnabled reflects the row, defaulting to false", async () => {
+    const a = createPrismaSchedulingRepo(mockPrisma({ zone: { payAfterEnabled: true } }).prisma);
+    const b = createPrismaSchedulingRepo(mockPrisma({ zone: { payAfterEnabled: false } }).prisma);
+    const c = createPrismaSchedulingRepo(mockPrisma({ zone: null }).prisma);
+    expect(await a.zonePayAfterEnabled("z1")).toBe(true);
+    expect(await b.zonePayAfterEnabled("z1")).toBe(false);
+    expect(await c.zonePayAfterEnabled("z1")).toBe(false);
   });
 
   it("overlappingAssignments filters by zone, occupying status and slot overlap", async () => {

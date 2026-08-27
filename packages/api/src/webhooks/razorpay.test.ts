@@ -26,6 +26,7 @@ const booking = (over: Partial<Booking> = {}): Booking => ({
   status: "PENDING_PAYMENT",
   priceTraceId: "pt_x",
   totalPaise: 380_000,
+  paymentMode: "PAY_NOW",
   createdAt: "2026-08-20T00:00:00Z",
   ...over,
 });

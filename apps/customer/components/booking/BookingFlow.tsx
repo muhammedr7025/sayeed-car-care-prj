@@ -25,7 +25,7 @@ export interface BookingFlowApi {
     slotStartsAt: string;
     promoCode?: string;
   }) => Promise<DraftResult>;
-  confirm: (args: { bookingId: string }) => Promise<{ status: string }>;
+  confirm: (args: { bookingId: string; paymentMode?: "PAY_NOW" | "PAY_AFTER" }) => Promise<{ status: string }>;
 }
 
 export interface BookingFlowProps {
@@ -34,10 +34,15 @@ export interface BookingFlowProps {
   vehicleId: string;
   addressId: string;
   api: BookingFlowApi;
-  /** Fired once `api.confirm` succeeds (booking is DRAFT→PENDING_PAYMENT) so
-   *  the parent can pick up the payment step (PAY-3) — e.g. creating a
-   *  Razorpay order and showing the checkout widget below this component. */
+  /** Fired once `api.confirm` succeeds *and the booking needs online payment*
+   *  (DRAFT→PENDING_PAYMENT) so the parent can pick up the payment step
+   *  (PAY-3) — e.g. creating a Razorpay order and showing the checkout
+   *  widget. NOT fired for a pay-after-service confirm (already CONFIRMED). */
   onConfirmed?: (args: { bookingId: string }) => void;
+  /** When true, a pay-now / pay-after-service choice is shown at review
+   *  (PAY-3). Off by default — a zone only offers this once an admin
+   *  enables it (ADM-2), and nothing exposes that flag to the client yet. */
+  payAfterAvailable?: boolean;
 }
 
 type Step = "catalog" | "slot" | "review" | "confirmed";
@@ -45,8 +50,17 @@ type Step = "catalog" | "slot" | "review" | "confirmed";
 /** Catalog → slot → price → confirm (PRD §5, §8.3). Each step's request comes
  *  straight from the Pricing/Booking Engine's response — the component never
  *  computes a price itself. */
-export function BookingFlow({ services, addOns, vehicleId, addressId, api, onConfirmed }: BookingFlowProps) {
+export function BookingFlow({
+  services,
+  addOns,
+  vehicleId,
+  addressId,
+  api,
+  onConfirmed,
+  payAfterAvailable = false,
+}: BookingFlowProps) {
   const [step, setStep] = useState<Step>("catalog");
+  const [paymentMode, setPaymentMode] = useState<"PAY_NOW" | "PAY_AFTER">("PAY_NOW");
   const [serviceId, setServiceId] = useState<string | null>(null);
   const [addOnIds, setAddOnIds] = useState<string[]>([]);
   const [date, setDate] = useState("");
@@ -114,8 +128,10 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
     setBusy(true);
     setError(null);
     try {
-      await api.confirm({ bookingId: draft.booking.id });
-      onConfirmed?.({ bookingId: draft.booking.id });
+      await api.confirm({ bookingId: draft.booking.id, paymentMode });
+      if (paymentMode === "PAY_NOW") {
+        onConfirmed?.({ bookingId: draft.booking.id });
+      }
       setStep("confirmed");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not confirm this booking. Please try again.");
@@ -125,7 +141,13 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
   }
 
   if (step === "confirmed") {
-    return <p role="status">Booking confirmed! We will see you at your chosen time.</p>;
+    return (
+      <p role="status">
+        {paymentMode === "PAY_AFTER"
+          ? "Booking confirmed! Pay the detailer (cash / UPI) once the job is done."
+          : "Booking confirmed! We will see you at your chosen time."}
+      </p>
+    );
   }
 
   return (
@@ -193,6 +215,32 @@ export function BookingFlow({ services, addOns, vehicleId, addressId, api, onCon
             </form>
           )}
           {promoError ? <p role="alert">{promoError}</p> : null}
+
+          {payAfterAvailable ? (
+            <fieldset>
+              <legend>Payment</legend>
+              <label>
+                <input
+                  type="radio"
+                  name="payment-mode"
+                  value="PAY_NOW"
+                  checked={paymentMode === "PAY_NOW"}
+                  onChange={() => setPaymentMode("PAY_NOW")}
+                />
+                Pay now
+              </label>
+              <label>
+                <input
+                  type="radio"
+                  name="payment-mode"
+                  value="PAY_AFTER"
+                  checked={paymentMode === "PAY_AFTER"}
+                  onChange={() => setPaymentMode("PAY_AFTER")}
+                />
+                Pay the detailer after the job (cash / UPI)
+              </label>
+            </fieldset>
+          ) : null}
 
           <Button type="button" onClick={handleConfirm} disabled={busy}>
             {busy ? "Confirming…" : "Confirm booking"}

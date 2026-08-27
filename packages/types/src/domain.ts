@@ -95,3 +95,11 @@ export type ServiceTier = (typeof SERVICE_TIERS)[number];
  *  in person, or — when absent — confirms via an OTP sent to their phone. */
 export const SIGN_OFF_METHODS = ["SIGNATURE", "OTP"] as const;
 export type SignOffMethod = (typeof SIGN_OFF_METHODS)[number];
+
+/**
+ * When the customer pays (PAY-3): `PAY_NOW` (prepay, the default — Razorpay
+ * before the booking confirms) or `PAY_AFTER` (the detailer collects
+ * cash/UPI at job completion; only offered where a zone has it enabled).
+ */
+export const PAYMENT_MODES = ["PAY_NOW", "PAY_AFTER"] as const;
+export type PaymentMode = (typeof PAYMENT_MODES)[number];

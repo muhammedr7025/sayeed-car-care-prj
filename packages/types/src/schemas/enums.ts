@@ -8,6 +8,7 @@ import {
   FUEL_TYPES,
   SERVICE_TIERS,
   SIGN_OFF_METHODS,
+  PAYMENT_MODES,
 } from "../domain";
 
 /** Build a Zod enum from an `as const` string tuple defined in `domain.ts`. */
@@ -22,6 +23,7 @@ export const BeforePhotoAngleSchema = zEnum(BEFORE_PHOTO_ANGLES);
 export const FuelTypeSchema = zEnum(FUEL_TYPES);
 export const ServiceTierSchema = zEnum(SERVICE_TIERS);
 export const SignOffMethodSchema = zEnum(SIGN_OFF_METHODS);
+export const PaymentModeSchema = zEnum(PAYMENT_MODES);
 
 /** An object keyed by every vehicle segment — used for base-price matrices. */
 export const bySegment = <T extends z.ZodTypeAny>(value: T) =>

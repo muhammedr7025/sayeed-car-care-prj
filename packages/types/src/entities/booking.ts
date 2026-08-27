@@ -1,6 +1,11 @@
 import { z } from "zod";
 import { IdSchema, IsoDateTimeSchema, PaiseSchema, Sha256HexSchema } from "../primitives";
-import { BookingStatusSchema, JobStatusSchema, BeforePhotoAngleSchema } from "../schemas/enums";
+import {
+  BookingStatusSchema,
+  JobStatusSchema,
+  BeforePhotoAngleSchema,
+  PaymentModeSchema,
+} from "../schemas/enums";
 
 /** PRD §18 `Booking` (PRD §5, §8.3). */
 export const BookingSchema = z
@@ -20,6 +25,9 @@ export const BookingSchema = z
     totalPaise: PaiseSchema,
     promoCode: z.string().optional(),
     paymentId: IdSchema.optional(),
+    /** PAY-3 — `PAY_NOW` (prepay, default) or `PAY_AFTER` (detailer collects
+     *  cash/UPI at completion). */
+    paymentMode: PaymentModeSchema.default("PAY_NOW"),
     createdAt: IsoDateTimeSchema,
   })
   .refine((b) => Date.parse(b.slotEndsAt) > Date.parse(b.slotStartsAt), {

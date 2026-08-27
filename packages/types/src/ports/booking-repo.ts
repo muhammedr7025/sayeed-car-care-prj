@@ -24,4 +24,8 @@ export interface BookingRepo {
    *  session is available. Never expose this to a customer-facing procedure. */
   getById(id: string): Promise<Booking | null>;
   setStatus(id: string, status: BookingStatus): Promise<Booking>;
+  /** Confirms a booking that skips prepay (PAY-3) — sets status `CONFIRMED`
+   *  and `paymentMode` `PAY_AFTER` together. The caller has already checked
+   *  the zone allows it. */
+  confirmPayAfter(id: string): Promise<Booking>;
 }

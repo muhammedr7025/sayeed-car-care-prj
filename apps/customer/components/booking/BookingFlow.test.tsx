@@ -102,7 +102,7 @@ describe("BookingFlow", () => {
     expect(screen.getAllByText(/₹\s?3,800/).length).toBeGreaterThan(0);
 
     fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
-    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith({ bookingId: "bk_1" }));
+    await waitFor(() => expect(api.confirm).toHaveBeenCalledWith({ bookingId: "bk_1", paymentMode: "PAY_NOW" }));
     expect(await screen.findByRole("status")).toHaveTextContent(/confirmed/i);
   });
 
@@ -121,6 +121,46 @@ describe("BookingFlow", () => {
     fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
 
     await waitFor(() => expect(onConfirmed).toHaveBeenCalledWith({ bookingId: "bk_1" }));
+  });
+
+  it("PAY-3: no payment toggle by default", async () => {
+    renderFlow();
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    await screen.findByRole("button", { name: /confirm booking/i });
+    expect(screen.queryByRole("radio", { name: /pay the detailer after/i })).not.toBeInTheDocument();
+  });
+
+  it("PAY-3: with payAfterAvailable, choosing pay-after confirms without firing the payment hook", async () => {
+    const api = makeApi({ confirm: vi.fn().mockResolvedValue({ status: "CONFIRMED" }) });
+    const onConfirmed = vi.fn();
+    render(
+      <BookingFlow
+        services={[service]}
+        addOns={[engineBay]}
+        vehicleId="veh_1"
+        addressId="addr_1"
+        api={api}
+        onConfirmed={onConfirmed}
+        payAfterAvailable
+      />
+    );
+    chooseServiceAndDate();
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    await screen.findByRole("button", { name: /confirm booking/i });
+
+    fireEvent.click(screen.getByRole("radio", { name: /pay the detailer after/i }));
+    fireEvent.click(screen.getByRole("button", { name: /confirm booking/i }));
+
+    await waitFor(() =>
+      expect(api.confirm).toHaveBeenCalledWith({ bookingId: "bk_1", paymentMode: "PAY_AFTER" })
+    );
+    expect(onConfirmed).not.toHaveBeenCalled();
+    expect(await screen.findByRole("status")).toHaveTextContent(/pay the detailer/i);
   });
 
   it("includes selected add-ons in the draft request", async () => {
