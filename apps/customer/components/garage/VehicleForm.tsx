@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { VEHICLE_SEGMENTS, FUEL_TYPES, type VehicleSegment, type FuelType } from "@sayyed/types";
 import { Button } from "@sayyed/ui";
+import { VEHICLE_MAKES, modelsForMake } from "./vehicle-catalog";
 
 export interface VehicleFormValues {
   segment: VehicleSegment;
@@ -20,8 +21,9 @@ export interface VehicleFormProps {
 }
 
 /** Add a vehicle to the garage (PRD §8.1). Presentational — the container wires
- *  `onSubmit` to `vehicle.add`. Make/model are free text for now; a searchable
- *  make/model catalog is a later enhancement. */
+ *  `onSubmit` to `vehicle.add`. Make/model stay free text (an uncommon car
+ *  must still be addable) but are backed by a searchable `<datalist>` of
+ *  common makes/models — the model list narrows to the typed make. */
 export function VehicleForm({ onSubmit }: VehicleFormProps) {
   const [segment, setSegment] = useState<VehicleSegment>("SEDAN");
   const [make, setMake] = useState("");
@@ -86,10 +88,20 @@ export function VehicleForm({ onSubmit }: VehicleFormProps) {
       </select>
 
       <label htmlFor="v-make">Make</label>
-      <input id="v-make" value={make} onChange={(event) => setMake(event.target.value)} />
+      <input id="v-make" list="v-make-options" value={make} onChange={(event) => setMake(event.target.value)} />
+      <datalist id="v-make-options">
+        {VEHICLE_MAKES.map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
 
       <label htmlFor="v-model">Model</label>
-      <input id="v-model" value={model} onChange={(event) => setModel(event.target.value)} />
+      <input id="v-model" list="v-model-options" value={model} onChange={(event) => setModel(event.target.value)} />
+      <datalist id="v-model-options">
+        {modelsForMake(make).map((value) => (
+          <option key={value} value={value} />
+        ))}
+      </datalist>
 
       <label htmlFor="v-variant">Variant (optional)</label>
       <input id="v-variant" value={variant} onChange={(event) => setVariant(event.target.value)} />

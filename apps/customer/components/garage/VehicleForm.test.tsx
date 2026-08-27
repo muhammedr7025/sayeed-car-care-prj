@@ -75,4 +75,27 @@ describe("VehicleForm", () => {
     const { container } = render(<VehicleForm onSubmit={vi.fn()} />);
     await expectNoA11yViolations(container);
   });
+
+  it("offers a searchable make/model catalog via <datalist> that stays free text", () => {
+    const { container } = render(<VehicleForm onSubmit={vi.fn()} />);
+
+    expect(field(/^make$/i)).toHaveAttribute("list", "v-make-options");
+    const makeOptions = [...container.querySelectorAll("#v-make-options option")].map(
+      (o) => (o as HTMLOptionElement).value
+    );
+    expect(makeOptions).toContain("BMW");
+
+    // narrows the model suggestions once a recognised make is typed
+    fireEvent.change(field(/^make$/i), { target: { value: "BMW" } });
+    const modelOptions = [...container.querySelectorAll("#v-model-options option")].map(
+      (o) => (o as HTMLOptionElement).value
+    );
+    expect(modelOptions).toEqual(expect.arrayContaining(["3 Series", "X5"]));
+    expect(modelOptions).not.toContain("Swift");
+
+    // an uncommon make/model is still accepted — the list is suggestions only
+    fireEvent.change(field(/^make$/i), { target: { value: "Some Uncommon Brand" } });
+    fireEvent.change(field(/^model$/i), { target: { value: "One-Off Model" } });
+    expect(field(/^model$/i)).toHaveValue("One-Off Model");
+  });
 });
