@@ -66,5 +66,14 @@
   "job.uploadPhoto": "फ़ोटो अपलोड करें",
   "job.uploading": "अपलोड हो रहा है…",
   "job.uploadError": "वह फ़ोटो सहेजी नहीं जा सकी। कृपया फिर से प्रयास करें।",
-  "job.photoCaptured": "कैप्चर हो गया"
+  "job.photoCaptured": "कैप्चर हो गया",
+  "checklist.loading": "चेकलिस्ट लोड हो रही है…",
+  "checklist.loadError": "चेकलिस्ट लोड नहीं हो सकी। कृपया फिर से प्रयास करें।",
+  "checklist.toggleError": "वह चरण सहेजा नहीं जा सका। कृपया फिर से प्रयास करें।",
+  "checklist.completeError": "अभी चेकलिस्ट पूरी नहीं हो सकी।",
+  "checklist.elapsed": "बीता हुआ समय",
+  "checklist.optionalSuffix": "(वैकल्पिक)",
+  "checklist.markComplete": "चेकलिस्ट पूर्ण करें",
+  "checklist.completing": "पूर्ण हो रहा है…",
+  "checklist.completedMessage": "चेकलिस्ट पूर्ण हुई"
 }

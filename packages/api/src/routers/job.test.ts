@@ -22,6 +22,7 @@ const entry = (over: Partial<JobQueueEntry> = {}): JobQueueEntry => ({
   vehiclePlate: "KA01AB1234",
   addressLine: "Prestige Lakeside Habitat, Tower 4",
   addressGeo: { lat: 12.9716, lng: 77.5946 },
+  serviceItemId: "svc_premium_wash",
   ...over,
 });
 

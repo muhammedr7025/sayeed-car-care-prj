@@ -6,6 +6,7 @@ import { REQUIRED_BEFORE_PHOTO_ANGLES, type BeforePhotoAngle, type JobStatus } f
 import { getTranslations } from "@/i18n";
 import type { Geolocator, GeoPoint } from "../../lib/geolocation";
 import type { Hasher } from "../../lib/sha256";
+import { ChecklistPanel, type ChecklistApi } from "./ChecklistPanel";
 
 export interface JobActionsApi {
   startNavigation: () => Promise<{ status: JobStatus }>;
@@ -36,6 +37,10 @@ export interface JobActionsProps {
   hasher: Hasher;
   api: JobActionsApi;
   onStatusChanged: (status: JobStatus) => void;
+  /** Only needed once the job reaches `IN_PROGRESS`/`ADDITIONAL_WORK`
+   *  (JOB-4) — the checklist's own timer start and API. */
+  startedAt?: string;
+  checklistApi?: ChecklistApi;
 }
 
 /**
@@ -46,7 +51,15 @@ export interface JobActionsProps {
  * persisted, not merely captured client-side (non-negotiable #2). Later
  * statuses (checklist, completion) are JOB-4/JOB-5, out of scope here.
  */
-export function JobActions({ status, geolocator, hasher, api, onStatusChanged }: JobActionsProps) {
+export function JobActions({
+  status,
+  geolocator,
+  hasher,
+  api,
+  onStatusChanged,
+  startedAt,
+  checklistApi,
+}: JobActionsProps) {
   const t = getTranslations();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -161,6 +174,10 @@ export function JobActions({ status, geolocator, hasher, api, onStatusChanged }:
             {busy ? t("job.startingJob") : t("job.startJob")}
           </Button>
         </div>
+      ) : null}
+
+      {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && startedAt && checklistApi ? (
+        <ChecklistPanel startedAt={startedAt} api={checklistApi} />
       ) : null}
     </div>
   );

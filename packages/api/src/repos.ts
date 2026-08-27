@@ -32,6 +32,9 @@ import type {
   PhotoRepo,
   NewPhotoAsset,
   PhotoAsset,
+  ChecklistRepo,
+  ChecklistTemplate,
+  ChecklistCompletion,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -50,6 +53,7 @@ export interface Repos {
   job: JobRepo;
   promo: PromoRepo;
   photo: PhotoRepo;
+  checklist: ChecklistRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -315,12 +319,19 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
         status: found.status,
         addressGeo: found.addressGeo,
         addressLine: found.addressLine,
+        serviceItemId: found.serviceItemId,
+        startedAt: found.startedAt ?? null,
+        durationMinutes: found.durationMinutes ?? null,
       };
     },
-    async setStatus(jobId, status) {
+    async setStatus(jobId, status, atIso) {
       const index = entries.findIndex((e) => e.jobId === jobId);
       if (index === -1) throw new Error(`job ${jobId} not found`);
-      const updated: JobQueueEntry = { ...entries[index], status } as JobQueueEntry;
+      const updated: JobQueueEntry = {
+        ...entries[index],
+        status,
+        ...(status === "IN_PROGRESS" ? { startedAt: atIso } : {}),
+      } as JobQueueEntry;
       entries[index] = updated;
       return {
         id: updated.jobId,
@@ -329,7 +340,72 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
         status: updated.status,
         addressGeo: updated.addressGeo,
         addressLine: updated.addressLine,
+        serviceItemId: updated.serviceItemId,
+        startedAt: updated.startedAt ?? null,
+        durationMinutes: updated.durationMinutes ?? null,
       };
+    },
+    async setDurationMinutes(jobId, minutes) {
+      const index = entries.findIndex((e) => e.jobId === jobId);
+      if (index === -1) throw new Error(`job ${jobId} not found`);
+      const updated: JobQueueEntry = { ...entries[index], durationMinutes: minutes } as JobQueueEntry;
+      entries[index] = updated;
+      return {
+        id: updated.jobId,
+        bookingId: updated.bookingId,
+        workerId: updated.workerId,
+        status: updated.status,
+        addressGeo: updated.addressGeo,
+        addressLine: updated.addressLine,
+        serviceItemId: updated.serviceItemId,
+        startedAt: updated.startedAt ?? null,
+        durationMinutes: updated.durationMinutes ?? null,
+      };
+    },
+  };
+}
+
+/** In-memory `ChecklistRepo` for tests and local dev. */
+export function createInMemoryChecklistRepo(
+  templates: ChecklistTemplate[] = [],
+  completions: ChecklistCompletion[] = []
+): ChecklistRepo & { completions: ChecklistCompletion[] } {
+  let counter = completions.length;
+
+  return {
+    completions,
+    async getTemplateForServiceItem(serviceItemId) {
+      const matches = templates.filter((t) => t.serviceItemId === serviceItemId);
+      if (matches.length === 0) return null;
+      return matches.reduce((latest, t) => (t.version > latest.version ? t : latest));
+    },
+    async getCompletion(jobId) {
+      return completions.find((c) => c.jobId === jobId) ?? null;
+    },
+    async setStepCompletion(jobId, templateId, stepKey, completed) {
+      const index = completions.findIndex((c) => c.jobId === jobId);
+      const current = index === -1 ? undefined : completions[index];
+      const completedStepKeys = new Set(current?.completedStepKeys ?? []);
+      if (completed) completedStepKeys.add(stepKey);
+      else completedStepKeys.delete(stepKey);
+
+      const updated: ChecklistCompletion = {
+        id: current?.id ?? `checklist_${(counter += 1)}`,
+        jobId,
+        templateId,
+        completedStepKeys: [...completedStepKeys],
+        ...(current?.completedAt ? { completedAt: current.completedAt } : {}),
+      };
+      if (index === -1) completions.push(updated);
+      else completions[index] = updated;
+      return updated;
+    },
+    async markComplete(jobId, atIso) {
+      const index = completions.findIndex((c) => c.jobId === jobId);
+      if (index === -1) throw new Error(`no checklist completion for job ${jobId}`);
+      const updated: ChecklistCompletion = { ...completions[index], completedAt: atIso } as ChecklistCompletion;
+      completions[index] = updated;
+      return updated;
     },
   };
 }

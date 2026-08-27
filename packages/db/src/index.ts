@@ -17,6 +17,7 @@ export { createPrismaShiftRepo } from "./shift-repo";
 export { createPrismaJobRepo } from "./job-repo";
 export { createPrismaPromoRepo } from "./promo-repo";
 export { createPrismaPhotoRepo } from "./photo-repo";
+export { createPrismaChecklistRepo } from "./checklist-repo";
 export { withRollback } from "./testing";
 
 const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };

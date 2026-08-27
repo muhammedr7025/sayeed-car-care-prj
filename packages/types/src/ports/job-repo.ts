@@ -21,10 +21,16 @@ export interface JobQueueEntry {
   vehiclePlate?: string;
   addressLine: string;
   addressGeo: GeoPoint;
+  /** The booked service — drives which `ChecklistTemplate` applies (JOB-4). */
+  serviceItemId: string;
+  /** Set once the job enters `IN_PROGRESS` — the checklist timer's start. */
+  startedAt?: string;
+  durationMinutes?: number;
 }
 
-/** A single job's execution-relevant detail (JOB-2/JOB-3) — enough to check
- *  ownership, geofence arrival, and drive the status transition. */
+/** A single job's execution-relevant detail (JOB-2/JOB-3/JOB-4) — enough to
+ *  check ownership, geofence arrival, drive the status transition, and feed
+ *  the checklist timer. */
 export interface JobDetail {
   id: string;
   bookingId: string;
@@ -32,6 +38,9 @@ export interface JobDetail {
   status: JobStatus;
   addressGeo: GeoPoint;
   addressLine: string;
+  serviceItemId: string;
+  startedAt: string | null;
+  durationMinutes: number | null;
 }
 
 export interface JobRepo {
@@ -53,4 +62,8 @@ export interface JobRepo {
    *  (`enRouteAt`/`arrivedAt`/`startedAt`/`completedAt`) — the router has
    *  already run `assertTransitionAllowed` before calling this. */
   setStatus(jobId: string, status: JobStatus, atIso: string): Promise<JobDetail>;
+  /** Persists the checklist timer's result (JOB-4) once the checklist is
+   *  marked complete — computed server-side from `startedAt`, never
+   *  client-supplied. */
+  setDurationMinutes(jobId: string, minutes: number): Promise<JobDetail>;
 }

@@ -66,5 +66,14 @@
   "job.uploadPhoto": "Upload photo",
   "job.uploading": "Uploading…",
   "job.uploadError": "Could not save that photo. Please try again.",
-  "job.photoCaptured": "Captured"
+  "job.photoCaptured": "Captured",
+  "checklist.loading": "Loading checklist…",
+  "checklist.loadError": "Could not load the checklist. Please try again.",
+  "checklist.toggleError": "Could not save that step. Please try again.",
+  "checklist.completeError": "Could not complete the checklist yet.",
+  "checklist.elapsed": "Elapsed",
+  "checklist.optionalSuffix": "(optional)",
+  "checklist.markComplete": "Mark checklist complete",
+  "checklist.completing": "Completing…",
+  "checklist.completedMessage": "Checklist complete"
 }

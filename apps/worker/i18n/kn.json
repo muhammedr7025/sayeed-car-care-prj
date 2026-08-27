@@ -66,5 +66,14 @@
   "job.uploadPhoto": "ಫೋಟೋ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ",
   "job.uploading": "ಅಪ್‌ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
   "job.uploadError": "ಆ ಫೋಟೋವನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
-  "job.photoCaptured": "ಸೆರೆಹಿಡಿಯಲಾಗಿದೆ"
+  "job.photoCaptured": "ಸೆರೆಹಿಡಿಯಲಾಗಿದೆ",
+  "checklist.loading": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಲೋಡ್ ಆಗುತ್ತಿದೆ…",
+  "checklist.loadError": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಲೋಡ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "checklist.toggleError": "ಆ ಹಂತವನ್ನು ಉಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "checklist.completeError": "ಈಗ ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಳಿಸಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ.",
+  "checklist.elapsed": "ಕಳೆದ ಸಮಯ",
+  "checklist.optionalSuffix": "(ಐಚ್ಛಿಕ)",
+  "checklist.markComplete": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಳಿಸಿ",
+  "checklist.completing": "ಪೂರ್ಣಗೊಳ್ಳುತ್ತಿದೆ…",
+  "checklist.completedMessage": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಂಡಿದೆ"
 }

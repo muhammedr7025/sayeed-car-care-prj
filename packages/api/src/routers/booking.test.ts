@@ -298,6 +298,9 @@ describe("booking.get", () => {
             async setStatus() {
               throw new Error("not used in booking.get tests");
             },
+            async setDurationMinutes() {
+              throw new Error("not used in booking.get tests");
+            },
           },
         }),
       })

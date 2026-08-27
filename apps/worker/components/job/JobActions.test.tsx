@@ -138,6 +138,48 @@ describe("JobActions", () => {
     expect(screen.getByRole("button", { name: /start job/i })).toBeDisabled();
   });
 
+  it("IN_PROGRESS: renders the checklist once startedAt/checklistApi are provided", async () => {
+    const checklistApi = {
+      getForJob: vi.fn().mockResolvedValue({
+        template: {
+          id: "tpl_1",
+          serviceItemId: "svc_1",
+          version: 1,
+          steps: [{ key: "exterior_foam_wash", label: "Exterior foam wash", required: true }],
+        },
+        completedStepKeys: [],
+        complete: false,
+      }),
+      toggleStep: vi.fn(),
+      complete: vi.fn(),
+    };
+    render(
+      <JobActions
+        status="IN_PROGRESS"
+        geolocator={makeGeolocator()}
+        hasher={makeHasher()}
+        api={makeApi()}
+        onStatusChanged={vi.fn()}
+        startedAt="2026-08-27T10:00:00Z"
+        checklistApi={checklistApi}
+      />
+    );
+    expect(await screen.findByText(/exterior foam wash/i)).toBeInTheDocument();
+  });
+
+  it("IN_PROGRESS: renders nothing extra without startedAt/checklistApi (not yet available)", () => {
+    render(
+      <JobActions
+        status="IN_PROGRESS"
+        geolocator={makeGeolocator()}
+        hasher={makeHasher()}
+        api={makeApi()}
+        onStatusChanged={vi.fn()}
+      />
+    );
+    expect(screen.queryByRole("heading")).not.toBeInTheDocument();
+  });
+
   it("has no accessibility violations for each in-scope status", async () => {
     for (const status of ["ASSIGNED", "EN_ROUTE", "ARRIVED"] as const) {
       const { container, unmount } = render(

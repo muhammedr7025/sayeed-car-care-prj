@@ -23,6 +23,9 @@ export interface WorkerJobCardCustomer {
 export interface WorkerJobCard {
   jobId: string;
   status: JobStatus;
+  /** Set once the job reaches `IN_PROGRESS` (JOB-3) — the checklist timer's
+   *  start (JOB-4). */
+  startedAt?: string;
   customer: WorkerJobCardCustomer;
   vehicle: {
     segment: VehicleSegment;

@@ -104,6 +104,7 @@ export const jobRouter = router({
       const cards: WorkerJobCard[] = entries.map((entry) => ({
         jobId: entry.jobId,
         status: entry.status,
+        ...(entry.startedAt ? { startedAt: entry.startedAt } : {}),
         customer: {
           displayName: maskDisplayName(entry.customerDisplayName),
           maskedPhone: maskPhone(entry.customerPhone),

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Button } from "@sayyed/ui";
 import { useTRPC } from "../../lib/trpc";
 import { getTranslations } from "@/i18n";
@@ -17,12 +17,15 @@ import { browserHasher } from "../../lib/sha256";
 export function JobsClient() {
   const t = getTranslations();
   const trpc = useTRPC();
+  const queryClient = useQueryClient();
   const jobs = useQuery(trpc.job.queue.queryOptions({}));
   const call = useMutation(trpc.job.callCustomer.mutationOptions());
   const startNavigation = useMutation(trpc.job.startNavigation.mutationOptions());
   const arrive = useMutation(trpc.job.arrive.mutationOptions());
   const uploadBeforePhoto = useMutation(trpc.job.uploadBeforePhoto.mutationOptions());
   const startWork = useMutation(trpc.job.startWork.mutationOptions());
+  const toggleChecklistStep = useMutation(trpc.checklist.toggleStep.mutationOptions());
+  const completeChecklist = useMutation(trpc.checklist.complete.mutationOptions());
   const [managingJobId, setManagingJobId] = useState<string | null>(null);
 
   if (jobs.isLoading) {
@@ -98,6 +101,13 @@ export function JobsClient() {
                   }}
                   onStatusChanged={() => {
                     void jobs.refetch();
+                  }}
+                  {...(jobCard.startedAt ? { startedAt: jobCard.startedAt } : {})}
+                  checklistApi={{
+                    getForJob: () =>
+                      queryClient.fetchQuery(trpc.checklist.getForJob.queryOptions({ jobId: jobCard.jobId })),
+                    toggleStep: (args) => toggleChecklistStep.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    complete: () => completeChecklist.mutateAsync({ jobId: jobCard.jobId }),
                   }}
                 />
               ) : null}

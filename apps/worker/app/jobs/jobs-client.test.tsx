@@ -166,4 +166,36 @@ describe("JobsClient", () => {
     await waitFor(() => expect(status).toBe("IN_PROGRESS"));
     expect(queueCalls).toBeGreaterThan(1);
   });
+
+  it("JOB-4: renders the checklist once IN_PROGRESS, and completing it calls checklist.complete", async () => {
+    const inProgressCard: WorkerJobCard = { ...card, status: "IN_PROGRESS", startedAt: "2026-08-27T10:00:00Z" };
+    renderJobs((path, input) => {
+      if (path === "job.queue") return [inProgressCard];
+      if (path === "checklist.getForJob") {
+        expect(input).toEqual({ jobId: "job_1" });
+        return {
+          template: {
+            id: "tpl_1",
+            serviceItemId: "svc_1",
+            version: 1,
+            steps: [{ key: "exterior_foam_wash", label: "Exterior foam wash", required: true }],
+          },
+          completedStepKeys: ["exterior_foam_wash"],
+          complete: true,
+        };
+      }
+      if (path === "checklist.complete") {
+        expect(input).toEqual({ jobId: "job_1" });
+        return { completion: { id: "c_1", jobId: "job_1", templateId: "tpl_1", completedStepKeys: ["exterior_foam_wash"] }, durationMinutes: 33 };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText("Priya S.");
+    fireEvent.click(screen.getByRole("button", { name: /manage/i }));
+
+    expect(await screen.findByText(/exterior foam wash/i)).toBeInTheDocument();
+    fireEvent.click(await screen.findByRole("button", { name: /mark checklist complete/i }));
+    expect(await screen.findByText(/33 min/)).toBeInTheDocument();
+  });
 });

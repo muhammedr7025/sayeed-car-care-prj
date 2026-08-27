@@ -1,6 +1,11 @@
 import type { JobQueueEntry, JobRepo, JobDetail } from "@sayyed/types";
 import type { JobStatus } from "@sayyed/types";
-import type { PrismaClient, Job as PrismaJob, Address as PrismaAddress } from "@prisma/client";
+import type {
+  PrismaClient,
+  Job as PrismaJob,
+  Booking as PrismaBooking,
+  Address as PrismaAddress,
+} from "@prisma/client";
 
 /** Only these statuses have a dedicated timestamp column on `Job` — ASSIGNED
  *  and ADDITIONAL_WORK don't get one. */
@@ -13,7 +18,7 @@ const TIMESTAMP_FIELD_BY_STATUS: Partial<
   COMPLETED: "completedAt",
 };
 
-function toDetail(row: PrismaJob & { booking: { address: PrismaAddress } }): JobDetail {
+function toDetail(row: PrismaJob & { booking: PrismaBooking & { address: PrismaAddress } }): JobDetail {
   return {
     id: row.id,
     bookingId: row.bookingId,
@@ -21,6 +26,9 @@ function toDetail(row: PrismaJob & { booking: { address: PrismaAddress } }): Job
     status: row.status,
     addressGeo: { lat: row.booking.address.lat, lng: row.booking.address.lng },
     addressLine: row.booking.address.line,
+    serviceItemId: row.booking.serviceItemId,
+    startedAt: row.startedAt ? row.startedAt.toISOString() : null,
+    durationMinutes: row.durationMinutes ?? null,
   };
 }
 
@@ -54,6 +62,9 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
         ...(row.booking.vehicle.plate ? { vehiclePlate: row.booking.vehicle.plate } : {}),
         addressLine: row.booking.address.line,
         addressGeo: { lat: row.booking.address.lat, lng: row.booking.address.lng },
+        serviceItemId: row.booking.serviceItemId,
+        ...(row.startedAt ? { startedAt: row.startedAt.toISOString() } : {}),
+        ...(row.durationMinutes != null ? { durationMinutes: row.durationMinutes } : {}),
       }));
       return entries;
     },
@@ -73,6 +84,14 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
       const row = await prisma.job.update({
         where: { id: jobId },
         data: { status, ...(timestampField ? { [timestampField]: new Date(atIso) } : {}) },
+        include: { booking: { include: { address: true } } },
+      });
+      return toDetail(row);
+    },
+    async setDurationMinutes(jobId, minutes) {
+      const row = await prisma.job.update({
+        where: { id: jobId },
+        data: { durationMinutes: minutes },
         include: { booking: { include: { address: true } } },
       });
       return toDetail(row);
