@@ -27,4 +27,7 @@ export interface PhotoRepo {
    * router that calls it).
    */
   capturedAngles(jobId: string, kind: "BEFORE" | "AFTER"): Promise<BeforePhotoAngle[]>;
+  /** Every persisted photo of `kind` for a job, in capture order (TRK-2) —
+   *  the customer tracking view's before/after gallery source. */
+  listByJob(jobId: string, kind: "BEFORE" | "AFTER"): Promise<PhotoAsset[]>;
 }

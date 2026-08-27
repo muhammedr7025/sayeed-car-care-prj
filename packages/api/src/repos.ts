@@ -335,6 +335,10 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
       const found = entries.find((e) => e.jobId === jobId);
       return found ? jobEntryToDetail(found) : null;
     },
+    async getByBookingId(bookingId) {
+      const found = entries.find((e) => e.bookingId === bookingId);
+      return found ? jobEntryToDetail(found) : null;
+    },
     async setStatus(jobId, status, atIso) {
       return update(jobId, { status, ...(status === "IN_PROGRESS" ? { startedAt: atIso } : {}) });
     },
@@ -419,6 +423,9 @@ export function createInMemoryPhotoRepo(seed: PhotoAsset[] = []): PhotoRepo & { 
     },
     async capturedAngles(jobId, kind) {
       return [...new Set(photos.filter((p) => p.jobId === jobId && p.kind === kind).map((p) => p.angle))];
+    },
+    async listByJob(jobId, kind) {
+      return photos.filter((p) => p.jobId === jobId && p.kind === kind);
     },
   };
 }

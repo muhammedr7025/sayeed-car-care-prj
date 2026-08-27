@@ -31,7 +31,12 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
   return (
     <main className="portal">
       <h1>Track your booking</h1>
-      <BookingTracker bookingStatus={query.data.booking.status} jobStatus={query.data.jobStatus} />
+      <BookingTracker
+        bookingStatus={query.data.booking.status}
+        jobStatus={query.data.jobStatus}
+        beforePhotoUrls={query.data.beforePhotoUrls}
+        afterPhotoUrls={query.data.afterPhotoUrls}
+      />
     </main>
   );
 }

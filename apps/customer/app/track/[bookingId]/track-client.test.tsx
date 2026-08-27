@@ -78,4 +78,21 @@ describe("TrackClient", () => {
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load your booking/i);
   });
+
+  it("passes through before/after photo URLs to the gallery (TRK-2)", async () => {
+    renderTrack((path) => {
+      if (path === "booking.get") {
+        return {
+          booking,
+          jobStatus: "COMPLETED",
+          beforePhotoUrls: ["https://storage.example/before-front.jpg"],
+          afterPhotoUrls: ["https://storage.example/after-front.jpg"],
+        };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    expect(await screen.findByRole("region", { name: /before photos/i })).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: /after photos/i })).toBeInTheDocument();
+  });
 });

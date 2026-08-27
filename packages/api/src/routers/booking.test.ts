@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem, AddOn, Vehicle, Booking } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn, Vehicle, Booking, PhotoAsset } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import {
@@ -9,6 +9,7 @@ import {
   createInMemoryBookingRepo,
   createInMemorySchedulingRepo,
   createInMemoryPromoRepo,
+  createInMemoryPhotoRepo,
   type InMemorySchedulingSeed,
   type InMemoryPromoSeed,
 } from "../repos";
@@ -278,19 +279,41 @@ describe("booking.get", () => {
     ...over,
   });
 
-  function caller(opts: { booking?: Booking; jobStatusByBooking?: Record<string, string> } = {}) {
+  function caller(opts: {
+    booking?: Booking;
+    jobStatusByBooking?: Record<string, string>;
+    photos?: PhotoAsset[];
+  } = {}) {
     const booking = opts.booking ?? draft();
+    const jobId = "job_1";
     return createCaller(
       makeTestContext({
         principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
         repos: makeTestRepos({
           booking: createInMemoryBookingRepo([booking]),
+          photo: createInMemoryPhotoRepo(opts.photos ?? []),
           job: {
             async listQueueForWorker() {
               return [];
             },
             async getStatusByBookingId(bookingId) {
               return (opts.jobStatusByBooking?.[bookingId] as never) ?? null;
+            },
+            async getByBookingId(bookingId) {
+              const status = opts.jobStatusByBooking?.[bookingId];
+              if (!status) return null;
+              return {
+                id: jobId,
+                bookingId,
+                workerId: "u_worker",
+                status: status as never,
+                addressGeo: { lat: 12.9716, lng: 77.5946 },
+                addressLine: "x",
+                serviceItemId: "svc",
+                startedAt: null,
+                durationMinutes: null,
+                signedOffAt: null,
+              };
             },
             async getById() {
               return null;
@@ -324,6 +347,40 @@ describe("booking.get", () => {
       bookingId: "bk_1",
     });
     expect(result.jobStatus).toBe("IN_PROGRESS");
+  });
+
+  it("returns empty before/after photo URL arrays before any Job exists", async () => {
+    const result = await caller().booking.get({ bookingId: "bk_1" });
+    expect(result.beforePhotoUrls).toEqual([]);
+    expect(result.afterPhotoUrls).toEqual([]);
+  });
+
+  it("returns before/after photo URLs (TRK-2) once the worker has captured them", async () => {
+    const photos: PhotoAsset[] = [
+      {
+        id: "p_1",
+        jobId: "job_1",
+        kind: "BEFORE",
+        angle: "FRONT",
+        storageKey: "photos/job_1/before-front.jpg",
+        sha256: "a".repeat(64),
+        capturedAt: "2026-08-27T04:05:00Z",
+      },
+      {
+        id: "p_2",
+        jobId: "job_1",
+        kind: "AFTER",
+        angle: "FRONT",
+        storageKey: "photos/job_1/after-front.jpg",
+        sha256: "b".repeat(64),
+        capturedAt: "2026-08-27T05:05:00Z",
+      },
+    ];
+    const result = await caller({ jobStatusByBooking: { bk_1: "IN_PROGRESS" }, photos }).booking.get({
+      bookingId: "bk_1",
+    });
+    expect(result.beforePhotoUrls).toEqual([expect.stringContaining("photos/job_1/before-front.jpg")]);
+    expect(result.afterPhotoUrls).toEqual([expect.stringContaining("photos/job_1/after-front.jpg")]);
   });
 
   it("is NOT_FOUND for an unknown or another customer's booking", async () => {

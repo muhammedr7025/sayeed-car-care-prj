@@ -73,6 +73,13 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
       const row = await prisma.job.findUnique({ where: { bookingId }, select: { status: true } });
       return row?.status ?? null;
     },
+    async getByBookingId(bookingId) {
+      const row = await prisma.job.findUnique({
+        where: { bookingId },
+        include: { booking: { include: { address: true } } },
+      });
+      return row ? toDetail(row) : null;
+    },
     async getById(jobId) {
       const row = await prisma.job.findUnique({
         where: { id: jobId },

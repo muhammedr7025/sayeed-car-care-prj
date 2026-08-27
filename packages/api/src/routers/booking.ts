@@ -7,6 +7,7 @@ import { VehicleSegmentSchema } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
+import { toPhotoUrl } from "../photo-url";
 
 const createDraftInput = z.object({
   vehicleId: z.string().min(1),
@@ -20,9 +21,12 @@ const createDraftInput = z.object({
 export const bookingRouter = router({
   /**
    * A booking's live status for the customer's tracking view (PRD §8.6;
-   * TRK-1). `jobStatus` is `null` until a `Job` exists for this booking
-   * (dispatch, MGR-2) — the common case for now; the tracking UI falls back
-   * to a booking-status message until then.
+   * TRK-1/TRK-2). `jobStatus` is `null` until a `Job` exists for this
+   * booking (dispatch, MGR-2) — the common case for now; the tracking UI
+   * falls back to a booking-status message until then. Before/after photo
+   * URLs (read-only) are resolved from whatever the worker has actually
+   * persisted (JOB-3/JOB-5) via `toPhotoUrl` — a placeholder pending real
+   * signed URLs (`INF-7`); both arrays are empty until there's a job.
    */
   get: protectedProcedure
     .input(z.object({ bookingId: z.string().min(1) }))
@@ -30,8 +34,20 @@ export const bookingRouter = router({
       assertRepos(ctx);
       const booking = await ctx.repos.booking.getOwned(input.bookingId, ctx.principal.userId);
       if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
-      const jobStatus = await ctx.repos.job.getStatusByBookingId(booking.id);
-      return { booking, jobStatus };
+
+      const job = await ctx.repos.job.getByBookingId(booking.id);
+      let beforePhotoUrls: string[] = [];
+      let afterPhotoUrls: string[] = [];
+      if (job) {
+        const [beforePhotos, afterPhotos] = await Promise.all([
+          ctx.repos.photo.listByJob(job.id, "BEFORE"),
+          ctx.repos.photo.listByJob(job.id, "AFTER"),
+        ]);
+        beforePhotoUrls = beforePhotos.map((p) => toPhotoUrl(p.storageKey));
+        afterPhotoUrls = afterPhotos.map((p) => toPhotoUrl(p.storageKey));
+      }
+
+      return { booking, jobStatus: job?.status ?? null, beforePhotoUrls, afterPhotoUrls };
     }),
 
   /**

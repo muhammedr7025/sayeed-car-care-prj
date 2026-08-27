@@ -7,6 +7,26 @@ export interface BookingTrackerProps {
   bookingStatus: BookingStatus;
   /** `null` until a `Job` exists for this booking (dispatch, MGR-2). */
   jobStatus: JobStatus | null;
+  /** Read-only before/after photo URLs (TRK-2) — empty until the worker has
+   *  actually captured them (JOB-3/JOB-5). */
+  beforePhotoUrls?: readonly string[];
+  afterPhotoUrls?: readonly string[];
+}
+
+function PhotoGallery({ title, urls }: { title: string; urls: readonly string[] }) {
+  if (urls.length === 0) return null;
+  return (
+    <section aria-label={title}>
+      <h2>{title}</h2>
+      <ul>
+        {urls.map((url, index) => (
+          <li key={url}>
+            <img src={url} alt={`${title} ${index + 1}`} />
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 const BOOKING_STATUS_MESSAGES: Record<BookingStatus, string> = {
@@ -21,14 +41,27 @@ const BOOKING_STATUS_MESSAGES: Record<BookingStatus, string> = {
 };
 
 /**
- * Live booking status for the customer (PRD §8.6; TRK-1). Once a `Job`
- * exists (dispatch, MGR-2) this shows the same `StatusStepper` the worker's
- * job-execution flow drives; before that, a plain booking-status message —
- * there's no job stepper to show yet.
+ * Live booking status for the customer (PRD §8.6; TRK-1/TRK-2). Once a
+ * `Job` exists (dispatch, MGR-2) this shows the same `StatusStepper` the
+ * worker's job-execution flow drives, plus read-only before/after photo
+ * galleries once the worker has actually captured them (JOB-3/JOB-5) —
+ * before that, a plain booking-status message with no galleries.
  */
-export function BookingTracker({ bookingStatus, jobStatus }: BookingTrackerProps) {
-  if (jobStatus) {
-    return <StatusStepper current={jobStatus} />;
-  }
-  return <p role="status">{BOOKING_STATUS_MESSAGES[bookingStatus]}</p>;
+export function BookingTracker({
+  bookingStatus,
+  jobStatus,
+  beforePhotoUrls = [],
+  afterPhotoUrls = [],
+}: BookingTrackerProps) {
+  return (
+    <div>
+      {jobStatus ? (
+        <StatusStepper current={jobStatus} />
+      ) : (
+        <p role="status">{BOOKING_STATUS_MESSAGES[bookingStatus]}</p>
+      )}
+      <PhotoGallery title="Before photos" urls={beforePhotoUrls} />
+      <PhotoGallery title="After photos" urls={afterPhotoUrls} />
+    </div>
+  );
 }

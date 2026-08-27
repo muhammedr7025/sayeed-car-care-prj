@@ -53,5 +53,12 @@ export function createPrismaPhotoRepo(prisma: PrismaClient): PhotoRepo {
       });
       return rows.map((r) => r.angle);
     },
+    async listByJob(jobId, kind) {
+      const rows = await prisma.photoAsset.findMany({
+        where: { jobId, kind },
+        orderBy: { capturedAt: "asc" },
+      });
+      return rows.map(fromRow);
+    },
   };
 }

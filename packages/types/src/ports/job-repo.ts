@@ -65,6 +65,13 @@ export interface JobRepo {
    */
   getStatusByBookingId(bookingId: string): Promise<JobStatus | null>;
   getById(jobId: string): Promise<JobDetail | null>;
+  /**
+   * The `Job` for a booking, or `null` if none has been created for it yet
+   * (TRK-1/TRK-2) — the fuller sibling of `getStatusByBookingId`, used
+   * where the caller also needs the job's `id` (e.g. to look up its
+   * photos).
+   */
+  getByBookingId(bookingId: string): Promise<JobDetail | null>;
   /** Persists a status transition and the matching timestamp column
    *  (`enRouteAt`/`arrivedAt`/`startedAt`/`completedAt`) — the router has
    *  already run `assertTransitionAllowed` before calling this. */

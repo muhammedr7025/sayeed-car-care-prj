@@ -96,6 +96,28 @@ describe("createPrismaJobRepo", () => {
     expect(await createPrismaJobRepo(prisma).getStatusByBookingId("bk_1")).toBeNull();
   });
 
+  it("getByBookingId returns the full JobDetail (TRK-2)", async () => {
+    const row = {
+      ...jobRow(),
+      booking: { serviceItemId: "svc_premium_wash", address: { line: "L", lat: 1, lng: 2 } },
+    };
+    const findUnique = vi.fn(async () => row);
+    const prisma = { job: { findUnique } } as unknown as PrismaClient;
+
+    const detail = await createPrismaJobRepo(prisma).getByBookingId("bk_1");
+
+    expect(detail).toMatchObject({ id: "job_1", bookingId: "bk_1", status: "ASSIGNED" });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { bookingId: "bk_1" },
+      include: { booking: { include: { address: true } } },
+    });
+  });
+
+  it("getByBookingId returns null when no Job has been created for the booking yet", async () => {
+    const prisma = { job: { findUnique: vi.fn(async () => null) } } as unknown as PrismaClient;
+    expect(await createPrismaJobRepo(prisma).getByBookingId("bk_1")).toBeNull();
+  });
+
   it("getById returns a JobDetail joined with the booking's address", async () => {
     const row = {
       ...jobRow(),

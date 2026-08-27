@@ -108,4 +108,27 @@ describe("createPrismaPhotoRepo", () => {
       distinct: ["angle"],
     });
   });
+
+  it("listByJob returns every photo of a kind, mapped, in capture order (TRK-2)", async () => {
+    const findMany = vi.fn(async () => [row]);
+    const prisma = { photoAsset: { findMany } } as unknown as PrismaClient;
+
+    const photos = await createPrismaPhotoRepo(prisma).listByJob("job_1", "BEFORE");
+
+    expect(photos).toEqual([
+      {
+        id: "photo_1",
+        jobId: "job_1",
+        kind: "BEFORE",
+        angle: "FRONT",
+        storageKey: "photos/job_1/front.jpg",
+        sha256: "a".repeat(64),
+        capturedAt: capturedAt.toISOString(),
+      },
+    ]);
+    expect(findMany).toHaveBeenCalledWith({
+      where: { jobId: "job_1", kind: "BEFORE" },
+      orderBy: { capturedAt: "asc" },
+    });
+  });
 });
