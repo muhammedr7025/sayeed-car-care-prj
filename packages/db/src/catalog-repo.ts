@@ -1,5 +1,20 @@
-import type { CatalogRepo, ServiceCatalogItem } from "@sayyed/types";
-import type { PrismaClient, ServiceCatalogItem as PrismaServiceCatalogItem } from "@prisma/client";
+import type { CatalogRepo, ServiceCatalogItem, AddOn } from "@sayyed/types";
+import type {
+  PrismaClient,
+  ServiceCatalogItem as PrismaServiceCatalogItem,
+  AddOn as PrismaAddOn,
+} from "@prisma/client";
+
+function addOnFromRow(row: PrismaAddOn): AddOn {
+  return {
+    id: row.id,
+    name: row.name,
+    description: row.description,
+    pricePaise: row.pricePaise,
+    active: row.active,
+    createdAt: row.createdAt.toISOString(),
+  };
+}
 
 function fromRow(row: PrismaServiceCatalogItem): ServiceCatalogItem {
   return {
@@ -34,6 +49,11 @@ export function createPrismaCatalogRepo(prisma: PrismaClient): CatalogRepo {
     async getById(id) {
       const row = await prisma.serviceCatalogItem.findUnique({ where: { id } });
       return row ? fromRow(row) : null;
+    },
+    async addOnsByIds(ids) {
+      if (ids.length === 0) return [];
+      const rows = await prisma.addOn.findMany({ where: { id: { in: [...ids] } } });
+      return rows.map(addOnFromRow);
     },
   };
 }

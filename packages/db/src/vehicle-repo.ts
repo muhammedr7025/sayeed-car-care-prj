@@ -43,6 +43,10 @@ export function createPrismaVehicleRepo(prisma: PrismaClient): VehicleRepo {
       });
       return rows.map(fromRow);
     },
+    async getById(id) {
+      const row = await prisma.vehicle.findUnique({ where: { id } });
+      return row ? fromRow(row) : null;
+    },
     async create(vehicle) {
       return fromRow(await prisma.vehicle.create({ data: toCreateData(vehicle) }));
     },

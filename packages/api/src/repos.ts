@@ -3,8 +3,14 @@ import type {
   Vehicle,
   VehicleRepo,
   ServiceCatalogItem,
+  AddOn,
   CatalogRepo,
   SchedulingRepo,
+  AddressRepo,
+  AddressResolution,
+  BookingRepo,
+  Booking,
+  BookingStatus,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -12,6 +18,8 @@ export interface Repos {
   vehicle: VehicleRepo;
   catalog: CatalogRepo;
   scheduling: SchedulingRepo;
+  address: AddressRepo;
+  booking: BookingRepo;
 }
 
 /** Throws `NOT_IMPLEMENTED` unless the context carries a repos bundle. */
@@ -31,6 +39,9 @@ export function createInMemoryVehicleRepo(seed: Vehicle[] = []): VehicleRepo {
   return {
     async listByOwner(ownerId) {
       return [...byId.values()].filter((v) => v.ownerId === ownerId);
+    },
+    async getById(id) {
+      return byId.get(id) ?? null;
     },
     async create(input) {
       counter += 1;
@@ -52,14 +63,21 @@ export function createInMemoryVehicleRepo(seed: Vehicle[] = []): VehicleRepo {
 }
 
 /** In-memory `CatalogRepo` for tests and local dev. */
-export function createInMemoryCatalogRepo(seed: ServiceCatalogItem[] = []): CatalogRepo {
+export function createInMemoryCatalogRepo(
+  seed: ServiceCatalogItem[] = [],
+  addOnSeed: AddOn[] = []
+): CatalogRepo {
   const items = [...seed];
+  const addOns = new Map<string, AddOn>(addOnSeed.map((a) => [a.id, a]));
   return {
     async listActive(filter) {
       return items.filter((i) => i.active && (!filter?.tier || i.tier === filter.tier));
     },
     async getById(id) {
       return items.find((i) => i.id === id) ?? null;
+    },
+    async addOnsByIds(ids) {
+      return ids.map((id) => addOns.get(id)).filter((a): a is AddOn => a != null);
     },
   };
 }
@@ -87,11 +105,60 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
       const start = Date.parse(startsAtIso);
       const end = Date.parse(endsAtIso);
       return assignments.filter(
-        (a) =>
-          a.zoneId === zoneId &&
-          Date.parse(a.startsAt) < end &&
-          Date.parse(a.endsAt) > start
+        (a) => a.zoneId === zoneId && Date.parse(a.startsAt) < end && Date.parse(a.endsAt) > start
       ).length;
+    },
+  };
+}
+
+/** In-memory `AddressRepo` for tests and local dev. */
+export function createInMemoryAddressRepo(
+  seed: Array<AddressResolution & { ownerId: string }> = []
+): AddressRepo {
+  return {
+    async getOwned(id, ownerId) {
+      const found = seed.find((a) => a.id === id && a.ownerId === ownerId);
+      return found ? { id: found.id, zoneId: found.zoneId } : null;
+    },
+  };
+}
+
+/** In-memory `BookingRepo` for tests and local dev. */
+export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
+  const byId = new Map<string, Booking>(seed.map((b) => [b.id, b]));
+  let counter = seed.length;
+
+  return {
+    async createDraft(draft) {
+      counter += 1;
+      const booking: Booking = {
+        id: `bk_${counter}`,
+        customerId: draft.customerId,
+        vehicleId: draft.vehicleId,
+        addressId: draft.addressId,
+        serviceItemId: draft.serviceItemId,
+        addOnIds: [...draft.addOnIds],
+        slotStartsAt: draft.slotStartsAt,
+        slotEndsAt: draft.slotEndsAt,
+        status: "DRAFT",
+        priceTraceId: draft.priceTraceId,
+        totalPaise: draft.totalPaise,
+        ...(draft.promoCode ? { promoCode: draft.promoCode } : {}),
+        createdAt: new Date().toISOString(),
+      };
+      byId.set(booking.id, booking);
+      return booking;
+    },
+    async getOwned(id, customerId) {
+      const found = byId.get(id);
+      return found && found.customerId === customerId ? found : null;
+    },
+    async setStatus(id: string, status: BookingStatus) {
+      const found = byId.get(id);
+      if (!found) throw new Error(`booking ${id} not found`);
+      const updated = { ...found, status };
+      byId.set(id, updated);
+      return updated;
     },
   };
 }

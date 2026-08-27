@@ -2,12 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { Vehicle } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
-import {
-  createInMemoryVehicleRepo,
-  createInMemoryCatalogRepo,
-  createInMemorySchedulingRepo,
-} from "../repos";
-import { makeTestContext } from "../testing";
+import { createInMemoryVehicleRepo } from "../repos";
+import { makeTestContext, makeTestRepos } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
@@ -19,11 +15,7 @@ function ctx(
 ): Context {
   return makeTestContext({
     principal,
-    repos: {
-      vehicle: createInMemoryVehicleRepo(seed),
-      catalog: createInMemoryCatalogRepo(),
-      scheduling: createInMemorySchedulingRepo(),
-    },
+    repos: makeTestRepos({ vehicle: createInMemoryVehicleRepo(seed) }),
   });
 }
 

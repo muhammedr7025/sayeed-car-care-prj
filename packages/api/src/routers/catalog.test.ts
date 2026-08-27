@@ -2,12 +2,8 @@ import { describe, it, expect } from "vitest";
 import type { ServiceCatalogItem } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
-import {
-  createInMemoryCatalogRepo,
-  createInMemoryVehicleRepo,
-  createInMemorySchedulingRepo,
-} from "../repos";
-import { makeTestContext } from "../testing";
+import { createInMemoryCatalogRepo } from "../repos";
+import { makeTestContext, makeTestRepos } from "../testing";
 
 const createCaller = createCallerFactory(appRouter);
 
@@ -26,13 +22,7 @@ const item = (over: Partial<ServiceCatalogItem> = {}): ServiceCatalogItem => ({
 });
 
 function ctx(seed: ServiceCatalogItem[]): Context {
-  return makeTestContext({
-    repos: {
-      vehicle: createInMemoryVehicleRepo(),
-      catalog: createInMemoryCatalogRepo(seed),
-      scheduling: createInMemorySchedulingRepo(),
-    },
-  });
+  return makeTestContext({ repos: makeTestRepos({ catalog: createInMemoryCatalogRepo(seed) }) });
 }
 
 describe("catalog router", () => {

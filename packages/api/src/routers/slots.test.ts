@@ -1,9 +1,8 @@
 import { describe, it, expect } from "vitest";
 import type { ServiceCatalogItem } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
-import { makeTestContext } from "../testing";
+import { makeTestContext, makeTestRepos } from "../testing";
 import {
-  createInMemoryVehicleRepo,
   createInMemoryCatalogRepo,
   createInMemorySchedulingRepo,
   type InMemorySchedulingSeed,
@@ -31,11 +30,10 @@ function caller(scheduling: InMemorySchedulingSeed, nowMs = NOW_WEEK_BEFORE) {
   return createCaller(
     makeTestContext({
       now: () => nowMs,
-      repos: {
-        vehicle: createInMemoryVehicleRepo(),
+      repos: makeTestRepos({
         catalog: createInMemoryCatalogRepo([service]),
         scheduling: createInMemorySchedulingRepo(scheduling),
-      },
+      }),
     })
   );
 }

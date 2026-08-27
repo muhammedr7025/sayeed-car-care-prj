@@ -1,0 +1,24 @@
+import type { Booking } from "../entities/booking";
+import type { BookingStatus } from "../domain";
+
+/** A booking draft — the fields the customer supplies plus the priced totals. */
+export interface NewBookingDraft {
+  customerId: string;
+  vehicleId: string;
+  addressId: string;
+  serviceItemId: string;
+  addOnIds: string[];
+  slotStartsAt: string;
+  slotEndsAt: string;
+  /** Correlates to the Pricing Engine result (non-negotiable #3). */
+  priceTraceId: string;
+  totalPaise: number;
+  promoCode?: string;
+}
+
+export interface BookingRepo {
+  /** Persists a booking in status `DRAFT`. */
+  createDraft(draft: NewBookingDraft): Promise<Booking>;
+  getOwned(id: string, customerId: string): Promise<Booking | null>;
+  setStatus(id: string, status: BookingStatus): Promise<Booking>;
+}

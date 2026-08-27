@@ -1,4 +1,24 @@
 import type { Context } from "./context";
+import {
+  type Repos,
+  createInMemoryVehicleRepo,
+  createInMemoryCatalogRepo,
+  createInMemorySchedulingRepo,
+  createInMemoryAddressRepo,
+  createInMemoryBookingRepo,
+} from "./repos";
+
+/** A full in-memory `Repos` bundle; override only the ports a test drives. */
+export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
+  return {
+    vehicle: createInMemoryVehicleRepo(),
+    catalog: createInMemoryCatalogRepo(),
+    scheduling: createInMemorySchedulingRepo(),
+    address: createInMemoryAddressRepo(),
+    booking: createInMemoryBookingRepo(),
+    ...overrides,
+  };
+}
 
 /** A fully-formed `Context` for router tests. Override only what a test needs. */
 export function makeTestContext(overrides: Partial<Context> = {}): Context {
