@@ -80,6 +80,7 @@ packages/
   slot-availability/  zone capacity, lead time, double-booking, peak-slot flag
   dispatch-engine/    nearest + skill + capacity match, Manager override wins
   booking-engine/     booking lifecycle machine + job execution machine (before-photo gate, NN #2)
+  geo/                point-in-polygon, resolveZone, haversine (serviceability + geofenced arrival)
 ```
 
 ## Verify
