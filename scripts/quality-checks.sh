@@ -33,6 +33,6 @@ check "no card-number-shaped literals" \
 check "pure engines: no module-level let/var" \
   grep -REn --include='*.ts' '^(export )?(let|var) ' \
   packages/pricing-engine/src packages/slot-availability/src \
-  packages/dispatch-engine/src packages/booking-engine/src
+  packages/dispatch-engine/src packages/booking-engine/src packages/geo/src
 
 exit $fail

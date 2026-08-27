@@ -358,6 +358,12 @@ importers:
 
   packages/dispatch-engine: {}
 
+  packages/geo:
+    dependencies:
+      '@sayyed/types':
+        specifier: workspace:*
+        version: link:../types
+
   packages/pricing-engine:
     dependencies:
       '@sayyed/types':

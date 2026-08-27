@@ -44,7 +44,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
-| LOC-1 ⬜ | Zone geofence engine — `pointInZone(point, zone)` + `resolveZone(point, zones)` | — | new `@sayyed/geo` (pure) | ray-cast point-in-polygon; `resolveZone` returns the first active zone containing the point, or `null`; boundary + hole cases |
+| LOC-1 ✅ | `@sayyed/geo` — `pointInPolygon`, `resolveZone`, `haversineMeters`, `isWithin` | — | pure pkg | ray-cast point-in-polygon (concave OK, degenerate → false); `resolveZone` = first active containing zone or null; haversine + radius check for geofenced check-in; 12 tests |
 | LOC-2 ⬜ | `address.create` with serviceability check | LOC-1, AUTH-3, INF-1, INF-5 | api+db | geocode (mocked in tests) → `resolveZone`; serviceable → `Address` with `zoneId`; unserviceable → `serviceability.waitlist` lead captured, `zoneId` null; `AddressSchema` validation |
 | LOC-3 ⬜ | Address UI — Google Places autocomplete + pinned map + society selector | LOC-2, INF-5 | ui | Places mocked; both paths (serviceable / unserviceable → waitlist CTA) as component tests; society-selected flow shows tower/flat/parking/gate fields; e2e both paths |
 | SOC-1 ⬜ | Society model + `society.list(zoneId)` (admin-onboarded, read here) | INF-1 | api+db | streamlined-flow flag; gate contact is a proxy token, never a number (contract test) |
