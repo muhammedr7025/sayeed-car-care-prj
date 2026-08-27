@@ -292,6 +292,12 @@ describe("booking.get", () => {
             async getStatusByBookingId(bookingId) {
               return (opts.jobStatusByBooking?.[bookingId] as never) ?? null;
             },
+            async getById() {
+              return null;
+            },
+            async setStatus() {
+              throw new Error("not used in booking.get tests");
+            },
           },
         }),
       })

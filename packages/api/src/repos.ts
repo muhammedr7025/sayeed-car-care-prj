@@ -29,6 +29,9 @@ import type {
   JobQueueEntry,
   PromoRepo,
   PromoLookup,
+  PhotoRepo,
+  NewPhotoAsset,
+  PhotoAsset,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -46,6 +49,7 @@ export interface Repos {
   shift: ShiftRepo;
   job: JobRepo;
   promo: PromoRepo;
+  photo: PhotoRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -300,6 +304,60 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
     },
     async getStatusByBookingId(bookingId) {
       return entries.find((e) => e.bookingId === bookingId)?.status ?? null;
+    },
+    async getById(jobId) {
+      const found = entries.find((e) => e.jobId === jobId);
+      if (!found) return null;
+      return {
+        id: found.jobId,
+        bookingId: found.bookingId,
+        workerId: found.workerId,
+        status: found.status,
+        addressGeo: found.addressGeo,
+        addressLine: found.addressLine,
+      };
+    },
+    async setStatus(jobId, status) {
+      const index = entries.findIndex((e) => e.jobId === jobId);
+      if (index === -1) throw new Error(`job ${jobId} not found`);
+      const updated: JobQueueEntry = { ...entries[index], status } as JobQueueEntry;
+      entries[index] = updated;
+      return {
+        id: updated.jobId,
+        bookingId: updated.bookingId,
+        workerId: updated.workerId,
+        status: updated.status,
+        addressGeo: updated.addressGeo,
+        addressLine: updated.addressLine,
+      };
+    },
+  };
+}
+
+/** In-memory `PhotoRepo` for tests and local dev — `.photos` exposes what was recorded. */
+export function createInMemoryPhotoRepo(seed: PhotoAsset[] = []): PhotoRepo & { photos: PhotoAsset[] } {
+  const photos = [...seed];
+  let counter = seed.length;
+  return {
+    photos,
+    async addPhoto(input: NewPhotoAsset) {
+      const existing = photos.find((p) => p.jobId === input.jobId && p.sha256 === input.sha256);
+      if (existing) return existing;
+      counter += 1;
+      const photo: PhotoAsset = {
+        id: `photo_${counter}`,
+        jobId: input.jobId,
+        kind: input.kind,
+        angle: input.angle,
+        storageKey: input.storageKey,
+        sha256: input.sha256,
+        capturedAt: input.capturedAt,
+      };
+      photos.push(photo);
+      return photo;
+    },
+    async capturedAngles(jobId, kind) {
+      return [...new Set(photos.filter((p) => p.jobId === jobId && p.kind === kind).map((p) => p.angle))];
     },
   };
 }

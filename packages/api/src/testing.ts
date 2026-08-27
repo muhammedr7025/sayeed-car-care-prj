@@ -15,6 +15,7 @@ import {
   createInMemoryShiftRepo,
   createInMemoryJobRepo,
   createInMemoryPromoRepo,
+  createInMemoryPhotoRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -33,6 +34,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     shift: createInMemoryShiftRepo(),
     job: createInMemoryJobRepo(),
     promo: createInMemoryPromoRepo(),
+    photo: createInMemoryPhotoRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };

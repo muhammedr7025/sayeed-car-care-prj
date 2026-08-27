@@ -85,4 +85,65 @@ describe("createPrismaJobRepo", () => {
     const prisma = { job: { findUnique: vi.fn(async () => null) } } as unknown as PrismaClient;
     expect(await createPrismaJobRepo(prisma).getStatusByBookingId("bk_1")).toBeNull();
   });
+
+  it("getById returns a JobDetail joined with the booking's address", async () => {
+    const row = { ...jobRow(), booking: { address: { line: "Prestige Lakeside Habitat", lat: 12.9716, lng: 77.5946 } } };
+    const findUnique = vi.fn(async () => row);
+    const prisma = { job: { findUnique } } as unknown as PrismaClient;
+
+    const detail = await createPrismaJobRepo(prisma).getById("job_1");
+
+    expect(detail).toEqual({
+      id: "job_1",
+      bookingId: "bk_1",
+      workerId: "u_worker",
+      status: "ASSIGNED",
+      addressGeo: { lat: 12.9716, lng: 77.5946 },
+      addressLine: "Prestige Lakeside Habitat",
+    });
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { id: "job_1" },
+      include: { booking: { include: { address: true } } },
+    });
+  });
+
+  it("getById returns null for an unknown job", async () => {
+    const prisma = { job: { findUnique: vi.fn(async () => null) } } as unknown as PrismaClient;
+    expect(await createPrismaJobRepo(prisma).getById("nope")).toBeNull();
+  });
+
+  it("setStatus sets the matching timestamp column for each status", async () => {
+    const cases: Array<[string, string]> = [
+      ["EN_ROUTE", "enRouteAt"],
+      ["ARRIVED", "arrivedAt"],
+      ["IN_PROGRESS", "startedAt"],
+      ["COMPLETED", "completedAt"],
+    ];
+    for (const [status, field] of cases) {
+      const update = vi.fn(async () => ({
+        ...jobRow(),
+        status,
+        booking: { address: { line: "L", lat: 1, lng: 2 } },
+      }));
+      const prisma = { job: { update } } as unknown as PrismaClient;
+
+      await createPrismaJobRepo(prisma).setStatus("job_1", status as never, "2026-08-27T04:10:00.000Z");
+
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "job_1" },
+          data: { status, [field]: new Date("2026-08-27T04:10:00.000Z") },
+        })
+      );
+    }
+  });
+
+  it("setStatus doesn't set a timestamp for a status without one (ASSIGNED)", async () => {
+    const update = vi.fn(async () => ({ ...jobRow(), booking: { address: { line: "L", lat: 1, lng: 2 } } }));
+    const prisma = { job: { update } } as unknown as PrismaClient;
+
+    await createPrismaJobRepo(prisma).setStatus("job_1", "ASSIGNED", "2026-08-27T04:10:00.000Z");
+
+    expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: { status: "ASSIGNED" } }));
+  });
 });

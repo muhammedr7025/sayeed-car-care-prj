@@ -1,7 +1,30 @@
-import type { JobQueueEntry, JobRepo } from "@sayyed/types";
-import type { PrismaClient } from "@prisma/client";
+import type { JobQueueEntry, JobRepo, JobDetail } from "@sayyed/types";
+import type { JobStatus } from "@sayyed/types";
+import type { PrismaClient, Job as PrismaJob, Address as PrismaAddress } from "@prisma/client";
 
-/** `JobRepo` backed by the `Job`/`Booking` tables (PRD §9.1, §9.2; JOB-1).
+/** Only these statuses have a dedicated timestamp column on `Job` — ASSIGNED
+ *  and ADDITIONAL_WORK don't get one. */
+const TIMESTAMP_FIELD_BY_STATUS: Partial<
+  Record<JobStatus, "enRouteAt" | "arrivedAt" | "startedAt" | "completedAt">
+> = {
+  EN_ROUTE: "enRouteAt",
+  ARRIVED: "arrivedAt",
+  IN_PROGRESS: "startedAt",
+  COMPLETED: "completedAt",
+};
+
+function toDetail(row: PrismaJob & { booking: { address: PrismaAddress } }): JobDetail {
+  return {
+    id: row.id,
+    bookingId: row.bookingId,
+    workerId: row.workerId,
+    status: row.status,
+    addressGeo: { lat: row.booking.address.lat, lng: row.booking.address.lng },
+    addressLine: row.booking.address.line,
+  };
+}
+
+/** `JobRepo` backed by the `Job`/`Booking` tables (PRD §9.1, §9.2; JOB-1/2/3).
  *  Raw customer/vehicle data here is masked by the `job.queue` router before
  *  it ever reaches a response (non-negotiable #5) — this repo just joins. */
 export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
@@ -37,6 +60,22 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
     async getStatusByBookingId(bookingId) {
       const row = await prisma.job.findUnique({ where: { bookingId }, select: { status: true } });
       return row?.status ?? null;
+    },
+    async getById(jobId) {
+      const row = await prisma.job.findUnique({
+        where: { id: jobId },
+        include: { booking: { include: { address: true } } },
+      });
+      return row ? toDetail(row) : null;
+    },
+    async setStatus(jobId, status, atIso) {
+      const timestampField = TIMESTAMP_FIELD_BY_STATUS[status];
+      const row = await prisma.job.update({
+        where: { id: jobId },
+        data: { status, ...(timestampField ? { [timestampField]: new Date(atIso) } : {}) },
+        include: { booking: { include: { address: true } } },
+      });
+      return toDetail(row);
     },
   };
 }

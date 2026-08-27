@@ -23,6 +23,17 @@ export interface JobQueueEntry {
   addressGeo: GeoPoint;
 }
 
+/** A single job's execution-relevant detail (JOB-2/JOB-3) — enough to check
+ *  ownership, geofence arrival, and drive the status transition. */
+export interface JobDetail {
+  id: string;
+  bookingId: string;
+  workerId: string | null;
+  status: JobStatus;
+  addressGeo: GeoPoint;
+  addressLine: string;
+}
+
 export interface JobRepo {
   /**
    * Jobs assigned to `workerId` whose booking's slot falls in
@@ -37,4 +48,9 @@ export interface JobRepo {
    * message and the `StatusStepper`.
    */
   getStatusByBookingId(bookingId: string): Promise<JobStatus | null>;
+  getById(jobId: string): Promise<JobDetail | null>;
+  /** Persists a status transition and the matching timestamp column
+   *  (`enRouteAt`/`arrivedAt`/`startedAt`/`completedAt`) — the router has
+   *  already run `assertTransitionAllowed` before calling this. */
+  setStatus(jobId: string, status: JobStatus, atIso: string): Promise<JobDetail>;
 }
