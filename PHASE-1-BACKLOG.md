@@ -17,13 +17,13 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 | # | Item | Notes |
 |---|---|---|
 | INF-1 ⬜ | `docker compose up -d` + `pnpm --filter @sayyed/db db:migrate` — first migration from the committed schema | needed by every `*.repo.ts` / DB-backed procedure test that runs against a real DB |
-| INF-2 ⬜ | Transaction-rollback test harness — `withRollback(fn)` wrapping each integration test in a savepoint | `packages/db/src/testing.ts`; enables real-DB tests in CI (compose service in `ci.yml`) |
+| INF-2 ✅ | `withRollback` harness + `vitest.integration.config.ts` + `*.int.test.ts` + CI `integration` job | | `packages/db` | runs in CI (postgres service + `prisma db push`); not in local `pnpm test` |
 | INF-3 ⬜ | Auth.js (NextAuth) config per portal — Credentials provider backed by `auth.verifyOtp`; session carries `role` + `zoneIds` | `apps/*/auth.ts`; `createBaseContext` reads the session to set `principal` |
 | INF-4 ⬜ | Razorpay test-mode keys in `.env` + `@sayyed/payments` package skeleton | `RAZORPAY_KEY_ID/SECRET` already stubbed in `.env.example` |
 | INF-5 ⬜ | Google Maps Platform key — Places, Geocoding, Distance Matrix | `apps/customer` address entry, zone/ETA |
 | INF-6 ⬜ | WhatsApp Business API creds + `@sayyed/notifications` skeleton — replace the dev `sendCode` logger | PRD §7.2, §8.11 |
 | INF-7 ⬜ | S3 / Cloudflare R2 bucket + signed-upload helper | `@sayyed/media`; worker before/after photos |
-| INF-8 ⬜ | MSW setup for app component/integration tests | `apps/*/test/msw.ts`; first needed by AUTH-2 |
+| INF-8 ✅ | MSW setup in `apps/customer` | | `apps/customer/test/msw/*` | empty handlers, `bypass` mode; per-feature handlers added with the connected components |
 
 ---
 

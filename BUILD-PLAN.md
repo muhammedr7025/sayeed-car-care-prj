@@ -22,13 +22,14 @@ the reconciliations made along the way.
 | §1 Vitest + RTL, CI gating PRs | `vitest.config.ts` per workspace, `.github/workflows/ci.yml` | **done** — install → prisma validate → typecheck → lint → test → build |
 | §1 docker-compose Postgres + Redis | `docker-compose.yml`, `.env.example` | **done** |
 | §1 Playwright e2e — per-portal projects + webServer + CI | `playwright.config.ts`, `apps/*/e2e/home.spec.ts`, `.github/workflows/e2e.yml`, `pnpm test:e2e` | **done** (scaffold) — 4 projects (worker uses a mobile device profile); customer spec verified green against a live `next dev` |
-| §1 MSW + Prisma test DB (transaction-rollback isolation) | — | TODO — add with the first data-fetching component / DB-backed procedure (Phase 1) |
+| §1 MSW (customer app) | `apps/customer/test/msw/*` wired into `test/setup.ts` | **done** — empty handlers, `bypass` mode; ready for AUTH-2 |
+| §1 Prisma integration-test harness (INF-2) | `packages/db/src/testing.ts` (`withRollback`), `vitest.integration.config.ts`, `*.int.test.ts`, CI `integration` job (postgres:16 + `prisma db push`) | **done** — excluded from `pnpm test`, runs in CI |
 | §2 Design system — tokens → CSS vars + Tailwind preset, drift-guarded | `packages/ui/tokens/design-tokens.json`, `tokens/generate.mjs`, `src/tokens.css`, `tailwind-preset.cjs`, `src/tokens.test.ts` | **done** — one JSON source; `build:tokens` regenerates; test fails on drift |
 | §2 Design system — token-driven primitives | `packages/ui/src/{button,card,status-stepper}.tsx` + `components.css` + `styles.css` | **done** — consumed by all 4 app layouts via `@sayyed/ui/styles.css`; 10 tests |
 | §2 / §4 Worker i18n (en/kn/hi) + hardcoded-string CI gate | `apps/worker/i18n/*`, `eslint.config.mjs` (`react/jsx-no-literals` scoped to `apps/worker/app`) | **done** — 5 tests (key parity, no untranslated copies); lint fails on any literal string in worker JSX |
 | §2 React-aware ESLint (`eslint-plugin-react` + `react-hooks`) across apps | `eslint.config.mjs` | **done** |
 | §2 / §4 Accessibility gate — axe-core in Vitest (WCAG 2.0/2.1 A+AA) | `packages/ui/test/axe.ts` (`expectNoA11yViolations`), used in every primitive's test | **done** — verified it catches real violations (e.g. `image-alt`); apps copy the pattern for Customer Portal flows in Phase 1 |
-| §2 Design system — Storybook (visual QA / theme-swap) | — | TODO (nice-to-have; the enforceable bar — RTL + axe tests per component — is met) |
+| §2 Design system — Storybook | `packages/ui/.storybook/*`, `src/*.stories.tsx`, `build-storybook` in CI | **done** — Storybook 9 (Vite 7), stories for Button/Card/StatusStepper, addon-a11y |
 | §0 / NN #1 TDD loop + red-test sign-off | `CONTRIBUTING.md`, `.github/pull_request_template.md` | **done** |
 | §0 / NN #2 before-photo gate (server-side) | `packages/booking-engine/src/job-state-machine.ts` | **implemented** — `assertTransitionAllowed` throws `BEFORE_PHOTOS_INCOMPLETE` for ARRIVED→IN_PROGRESS unless every required angle is persisted; no client "photosComplete" param exists; 10 tests green |
 | §0 / NN #3 Pricing Engine, test-first | `packages/pricing-engine` | **implemented** — pure `calculatePrice`, 16 tests green (base×segment lookup, itemised add-ons/surcharges/discounts, %-on-pre-discount-total, zero-clamp with reconciliation, deterministic `traceId`) |
