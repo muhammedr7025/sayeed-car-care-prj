@@ -65,7 +65,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
-| PAY-1 ⬜ | `@sayyed/payments` — Razorpay order create / verify-signature / refund | INF-4 | new pkg | pure signature verification unit test (HMAC); order-create maps `totalPaise`; **webhook idempotency**: a replayed `payment.captured` event does not double-confirm (dedupe by event id) |
+| PAY-1 🟡 | `/payments` — Razorpay signature verification + webhook idempotency | INF-4 | new pkg | **pure core done** — `verifyCheckoutSignature` / `verifyWebhookSignature` (HMAC-SHA256, timing-safe, false-not-throw on malformed input) + throwing `assertWebhookSignature`; `buildOrderPayload` (paise/INR/receipt mapper, rejects non-positive/fractional); `processWebhookOnce` (`ProcessedEventStore` port — replayed event id -> handler not re-run; handler throw -> not marked, retryable); 14 tests. **Pending**: refund flow, `/db` `ProcessedWebhookEvent` table (PAY-2) |
 | PAY-2 ⬜ | `payment.createOrder` / webhook route `/api/webhooks/razorpay` | PAY-1, BOOK-1 | api+app | webhook verifies signature, is idempotent, drives `PENDING_PAYMENT → CONFIRMED`; failed payment leaves the booking in `PENDING_PAYMENT` |
 | PAY-3 ⬜ | Checkout UI — Razorpay widget, pay-now vs pay-after toggle (admin-configurable), saved tokenized methods, wallet application | PAY-2 | ui | e2e including a simulated gateway failure + retry |
 
