@@ -1,4 +1,9 @@
-import { prisma, createPrismaOtpStore, createPrismaVehicleRepo } from "@sayyed/db";
+import {
+  prisma,
+  createPrismaOtpStore,
+  createPrismaVehicleRepo,
+  createPrismaCatalogRepo,
+} from "@sayyed/db";
 import type { Context, OtpServices } from "./context";
 import type { Repos } from "./repos";
 
@@ -19,6 +24,7 @@ export function createBaseContext(_req?: Request): Context {
   };
   const repos: Repos = {
     vehicle: createPrismaVehicleRepo(prisma),
+    catalog: createPrismaCatalogRepo(prisma),
   };
   return { principal: null, prisma, otp, repos };
 }

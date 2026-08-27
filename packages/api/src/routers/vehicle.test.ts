@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { Vehicle } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import type { Context } from "../context";
-import { createInMemoryVehicleRepo } from "../repos";
+import { createInMemoryVehicleRepo, createInMemoryCatalogRepo } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
 
@@ -17,7 +17,7 @@ function ctx(seed: Vehicle[] = [], principal: Context["principal"] = {
     principal,
     prisma: null,
     otp: null,
-    repos: { vehicle: createInMemoryVehicleRepo(seed) },
+    repos: { vehicle: createInMemoryVehicleRepo(seed), catalog: createInMemoryCatalogRepo() },
   };
 }
 

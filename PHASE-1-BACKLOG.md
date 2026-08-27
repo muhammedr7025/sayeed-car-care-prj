@@ -53,7 +53,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
-| CAT-1 ⬜ | `catalog.list` (filter by vehicle tier) + `catalog.get` | INF-1 | api+db | `ServiceCatalogItem` rows; filter returns only tier-eligible items; each item carries `basePriceBySegment`, `inclusions`, sample photos |
+| CAT-1 🟡 | `catalog.list` (tier + segment filter) + `catalog.get` | INF-1 | api+db | **done** — `CatalogRepo` port + in-memory & Prisma impls; `list` returns active items only, optional `tier` filter, optional `segment` adds `priceForSegment` from the matrix; `get` -> item / NOT_FOUND; public procedures (pre-auth browsing); 5 router + 3 repo tests. **Pending**: admin seed data (ADM-1) to populate it |
 | CAT-2 ⬜ | Catalog UI — tiered browse, add-on picker, tier badges, rich media | CAT-1 | ui | `ServiceCard`, `ServiceDetail`, `AddOnPicker` — token-driven, re-themeable; RTL + axe |
 | SLOT-1 ⬜ | `slots.available(zoneId, serviceId, date)` consuming `@sayyed/slot-availability` | INF-1, CAT-1 | api+db | computes worker capacity for the zone/day; returns bookable slots with `peakSlot` flags; past/unavailable slots excluded; min-lead-time honored |
 | SLOT-2 ⬜ | `SlotPicker` component | SLOT-1 | ui | disables past/unavailable; surcharge shown transparently on peak slots; RTL + axe |

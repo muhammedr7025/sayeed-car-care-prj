@@ -1,9 +1,10 @@
 import { TRPCError } from "@trpc/server";
-import type { Vehicle, VehicleRepo } from "@sayyed/types";
+import type { Vehicle, VehicleRepo, ServiceCatalogItem, CatalogRepo } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
 export interface Repos {
   vehicle: VehicleRepo;
+  catalog: CatalogRepo;
 }
 
 /** Throws `NOT_IMPLEMENTED` unless the context carries a repos bundle. */
@@ -39,6 +40,19 @@ export function createInMemoryVehicleRepo(seed: Vehicle[] = []): VehicleRepo {
       if (!found || found.ownerId !== ownerId) return false;
       byId.delete(id);
       return true;
+    },
+  };
+}
+
+/** In-memory `CatalogRepo` for tests and local dev. */
+export function createInMemoryCatalogRepo(seed: ServiceCatalogItem[] = []): CatalogRepo {
+  const items = [...seed];
+  return {
+    async listActive(filter) {
+      return items.filter((i) => i.active && (!filter?.tier || i.tier === filter.tier));
+    },
+    async getById(id) {
+      return items.find((i) => i.id === id) ?? null;
     },
   };
 }

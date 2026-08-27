@@ -3,6 +3,7 @@ import { PrismaClient } from "@prisma/client";
 export { Prisma, PrismaClient } from "@prisma/client";
 export { createPrismaOtpStore, type OtpChallengeRow } from "./otp-store";
 export { createPrismaVehicleRepo } from "./vehicle-repo";
+export { createPrismaCatalogRepo } from "./catalog-repo";
 
 const globalForPrisma = globalThis as unknown as { sayyedPrisma?: PrismaClient };
 
