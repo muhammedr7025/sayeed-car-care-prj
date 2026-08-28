@@ -1153,6 +1153,7 @@ export function createInMemoryTipRepo(seed: Tip[] = []): TipRepo & { tips: Tip[]
 export function createInMemoryConsumableRepo(
   seed: ConsumableUsageEntry[] = [],
   jobZones: Record<string, string> = {},
+  jobWorkers: Record<string, string> = {},
 ): ConsumableRepo & { entries: ConsumableUsageEntry[] } {
   const entries = [...seed];
   let counter = seed.length;
@@ -1185,6 +1186,25 @@ export function createInMemoryConsumableRepo(
         alerts.push({ item, totalQuantity, restockNeeded: totalQuantity >= RESTOCK_THRESHOLDS[item] });
       }
       return alerts.sort((a, b) => b.totalQuantity - a.totalQuantity);
+    },
+    async usageByWorkerForZone({ zoneId, item, fromIso, toIso }) {
+      const byWorker = new Map<string, { totalQuantity: number; jobIds: Set<string> }>();
+      for (const e of entries) {
+        if (e.item !== item) continue;
+        if (jobZones[e.jobId] !== zoneId) continue;
+        if (e.loggedAt < fromIso || e.loggedAt >= toIso) continue;
+        const workerId = jobWorkers[e.jobId];
+        if (!workerId) continue;
+        const acc = byWorker.get(workerId) ?? { totalQuantity: 0, jobIds: new Set<string>() };
+        acc.totalQuantity += e.quantity;
+        acc.jobIds.add(e.jobId);
+        byWorker.set(workerId, acc);
+      }
+      return [...byWorker.entries()].map(([workerId, v]) => ({
+        workerId,
+        totalQuantity: v.totalQuantity,
+        jobCount: v.jobIds.size,
+      }));
     },
   };
 }

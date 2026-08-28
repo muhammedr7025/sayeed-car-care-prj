@@ -51,12 +51,15 @@ describe("ConsumablesClient", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(/isn.t assigned to a zone/i);
   });
 
-  it("does not query until both dates are set", () => {
-    let called = false;
-    renderConsumables(() => {
-      called = true;
+  it("does not query zoneUsage until both dates are set", () => {
+    let zoneUsageCalled = false;
+    renderConsumables((path) => {
+      if (path === "consumable.zoneUsage") zoneUsageCalled = true;
+      if (path === "consumable.hubLevels") return [];
+      if (path === "dispatch.zoneRoster") return [];
+      return null;
     });
-    expect(called).toBe(false);
+    expect(zoneUsageCalled).toBe(false);
   });
 
   it("shows usage totals and flags restock once a range is chosen", async () => {
@@ -68,13 +71,15 @@ describe("ConsumablesClient", () => {
           { item: "WAX_ML", totalQuantity: 10, restockNeeded: false },
         ];
       }
+      if (path === "consumable.hubLevels") return [];
+      if (path === "dispatch.zoneRoster") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 
     fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
     fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
 
-    expect(await screen.findByText(/microfiber cloth/i)).toBeInTheDocument();
+    expect(await screen.findByRole("cell", { name: /microfiber cloth/i })).toBeInTheDocument();
     expect(screen.getByText(/restock needed/i)).toBeInTheDocument();
     expect(screen.getByText("OK")).toBeInTheDocument();
   });
@@ -82,6 +87,8 @@ describe("ConsumablesClient", () => {
   it("shows an empty state for a window with no usage", async () => {
     renderConsumables((path) => {
       if (path === "consumable.zoneUsage") return [];
+      if (path === "consumable.hubLevels") return [];
+      if (path === "dispatch.zoneRoster") return [];
       throw new Error(`unexpected path: ${path}`);
     });
     fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
@@ -90,11 +97,66 @@ describe("ConsumablesClient", () => {
   });
 
   it("surfaces a load error", async () => {
-    renderConsumables(() => {
+    renderConsumables((path) => {
+      if (path === "consumable.hubLevels") return [];
+      if (path === "dispatch.zoneRoster") return [];
       throw new Error("boom");
     });
     fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
     fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
     await waitFor(() => expect(screen.getByRole("alert")).toHaveTextContent(/could not load consumable usage/i));
+  });
+
+  describe("stock levels + restock (INV2-4)", () => {
+    it("shows current stock levels for the zone's hub", async () => {
+      renderConsumables((path) => {
+        if (path === "consumable.hubLevels") return [{ hubId: "hub_1", item: "WAX_ML", quantityOnHand: 200 }];
+        if (path === "dispatch.zoneRoster") return [];
+        throw new Error(`unexpected path: ${path}`);
+      });
+      expect(await screen.findByRole("cell", { name: /wax ml/i })).toBeInTheDocument();
+      expect(screen.getByText("200")).toBeInTheDocument();
+    });
+
+    it("restocks an item and the displayed level updates immediately", async () => {
+      let onHand = 0;
+      renderConsumables((path, input) => {
+        if (path === "consumable.hubLevels") return onHand > 0 ? [{ hubId: "hub_1", item: "WAX_ML", quantityOnHand: onHand }] : [];
+        if (path === "consumable.restock") {
+          const { quantity } = input as { quantity: number };
+          onHand += quantity;
+          return { hubId: "hub_1", item: "WAX_ML", quantityOnHand: onHand };
+        }
+        throw new Error(`unexpected path: ${path}`);
+      });
+
+      await screen.findByText(/no stock tracked yet/i);
+      fireEvent.change(screen.getByLabelText(/^item$/i), { target: { value: "WAX_ML" } });
+      fireEvent.change(screen.getByLabelText(/^quantity$/i), { target: { value: "200" } });
+      fireEvent.click(screen.getByRole("button", { name: /^restock$/i }));
+
+      expect(await screen.findByText("200")).toBeInTheDocument();
+    });
+  });
+
+  describe("usage anomalies (INV2-3/4)", () => {
+    it("flags a worker's usage once an item and range are chosen", async () => {
+      renderConsumables((path, input) => {
+        if (path === "consumable.usageAnomalies") {
+          expect(input).toMatchObject({ zoneId: "zone_koramangala", item: "WAX_ML" });
+          return [
+            { workerId: "u_heavy", usagePerJob: 1000, medianUsagePerJob: 100, ratioToMedian: 10, flagged: true },
+          ];
+        }
+        throw new Error(`unexpected path: ${path}`);
+      });
+
+      fireEvent.change(screen.getByLabelText(/anomaly item/i), { target: { value: "WAX_ML" } });
+      fireEvent.change(screen.getByLabelText(/anomaly from/i), { target: { value: "2026-08-01" } });
+      fireEvent.change(screen.getByLabelText(/anomaly to/i), { target: { value: "2026-08-28" } });
+
+      expect(await screen.findByText(/u_heavy/)).toBeInTheDocument();
+      expect(screen.getByText(/flagged/i)).toBeInTheDocument();
+    });
   });
 });

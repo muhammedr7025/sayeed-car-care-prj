@@ -316,3 +316,76 @@ describe("consumable.logUsage + inventory (INV2-2)", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
+
+describe("consumable.usageAnomalies (INV2-3/4)", () => {
+  const RANGE = { from: "2020-01-01T00:00:00+05:30", to: "2099-01-01T00:00:00+05:30" };
+
+  function managerCaller(consumable: ReturnType<typeof createInMemoryConsumableRepo>, zoneIds: string[] = [ZONE]) {
+    return createCaller(
+      makeTestContext({ principal: { userId: MANAGER, role: "manager", zoneIds }, repos: makeTestRepos({ consumable }) }),
+    );
+  }
+
+  it("flags a worker whose per-job usage sits far above the group median", async () => {
+    const consumable = createInMemoryConsumableRepo(
+      [],
+      { job_1: ZONE, job_2: ZONE, job_3: ZONE },
+      { job_1: "u_normal_1", job_2: "u_normal_2", job_3: "u_heavy" },
+    );
+    await consumable.logUsage({ jobId: "job_1", item: "WAX_ML", quantity: 100 });
+    await consumable.logUsage({ jobId: "job_2", item: "WAX_ML", quantity: 100 });
+    await consumable.logUsage({ jobId: "job_3", item: "WAX_ML", quantity: 1000 });
+
+    const flags = await managerCaller(consumable).consumable.usageAnomalies({ zoneId: ZONE, item: "WAX_ML", ...RANGE });
+
+    expect(flags).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ workerId: "u_heavy", flagged: true }),
+        expect.objectContaining({ workerId: "u_normal_1", flagged: false }),
+      ]),
+    );
+  });
+
+  it("excludes usage from a different zone or item", async () => {
+    const consumable = createInMemoryConsumableRepo(
+      [],
+      { job_1: ZONE, job_2: "zone_other" },
+      { job_1: "u_1", job_2: "u_2" },
+    );
+    await consumable.logUsage({ jobId: "job_1", item: "WAX_ML", quantity: 100 });
+    await consumable.logUsage({ jobId: "job_1", item: "SHAMPOO_ML", quantity: 100 });
+    await consumable.logUsage({ jobId: "job_2", item: "WAX_ML", quantity: 9999 });
+
+    const flags = await managerCaller(consumable).consumable.usageAnomalies({ zoneId: ZONE, item: "WAX_ML", ...RANGE });
+    expect(flags).toEqual([expect.objectContaining({ workerId: "u_1" })]);
+  });
+
+  it("is FORBIDDEN for a zone outside the manager's own zones", async () => {
+    const consumable = createInMemoryConsumableRepo();
+    await expect(
+      managerCaller(consumable, ["zone_other"]).consumable.usageAnomalies({ zoneId: ZONE, item: "WAX_ML", ...RANGE }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("rejects to <= from", async () => {
+    const consumable = createInMemoryConsumableRepo();
+    await expect(
+      managerCaller(consumable).consumable.usageAnomalies({
+        zoneId: ZONE,
+        item: "WAX_ML",
+        from: "2026-01-02T00:00:00+05:30",
+        to: "2026-01-01T00:00:00+05:30",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("is FORBIDDEN for a worker token", async () => {
+    const consumable = createInMemoryConsumableRepo();
+    const worker = createCaller(
+      makeTestContext({ principal: { userId: WORKER, role: "worker", zoneIds: [ZONE] }, repos: makeTestRepos({ consumable }) }),
+    );
+    await expect(worker.consumable.usageAnomalies({ zoneId: ZONE, item: "WAX_ML", ...RANGE })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});

@@ -4,6 +4,7 @@ import { ConsumableItemSchema, InsufficientStockError } from "@sayyed/types";
 import { assertZoneAccess, AccessDeniedError } from "@sayyed/auth";
 import { router, workerProcedure, managerProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
+import { flagUsageAnomalies } from "../inventory-anomaly";
 
 /** Loads a job, asserts the caller owns it, and requires it be actively
  *  worked (WKR-2 usage is logged mid-service, mirroring AWR-1's job-state
@@ -157,5 +158,38 @@ export const consumableRouter = router({
       const level = await ctx.repos.inventory.restock(zone.hubId, input.item, input.quantity);
       await auditRestock(ctx.repos, ctx.principal.userId, zone.hubId, input.item, input.quantity, level);
       return level;
+    }),
+
+  /** Flags a worker whose per-job usage of one item sits far above the
+   *  zone's group median (INV2-3/4) — a wastage/pilferage *signal*, not an
+   *  accusation; see `flagUsageAnomalies`'s own docs for what "flagged"
+   *  actually means. */
+  usageAnomalies: managerProcedure
+    .input(
+      z.object({
+        zoneId: z.string().min(1),
+        item: ConsumableItemSchema,
+        from: z.string().datetime({ offset: true }),
+        to: z.string().datetime({ offset: true }),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      try {
+        assertZoneAccess(ctx.principal, input.zoneId);
+      } catch (err) {
+        if (err instanceof AccessDeniedError) throw new TRPCError({ code: "FORBIDDEN", message: err.message });
+        throw err;
+      }
+      if (Date.parse(input.to) <= Date.parse(input.from)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "`to` must be after `from`" });
+      }
+      const rates = await ctx.repos.consumable.usageByWorkerForZone({
+        zoneId: input.zoneId,
+        item: input.item,
+        fromIso: input.from,
+        toIso: input.to,
+      });
+      return flagUsageAnomalies(rates);
     }),
 });

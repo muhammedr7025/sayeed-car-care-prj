@@ -44,5 +44,30 @@ export function createPrismaConsumableRepo(prisma: PrismaClient): ConsumableRepo
       }));
       return alerts.sort((a, b) => b.totalQuantity - a.totalQuantity);
     },
+    async usageByWorkerForZone({ zoneId, item, fromIso, toIso }) {
+      const rows = await prisma.consumableUsage.findMany({
+        where: {
+          item,
+          loggedAt: { gte: new Date(fromIso), lt: new Date(toIso) },
+          job: { booking: { address: { zoneId } } },
+        },
+        select: { jobId: true, quantity: true, job: { select: { workerId: true } } },
+      });
+
+      const byWorker = new Map<string, { totalQuantity: number; jobIds: Set<string> }>();
+      for (const row of rows) {
+        const workerId = row.job.workerId;
+        if (!workerId) continue;
+        const acc = byWorker.get(workerId) ?? { totalQuantity: 0, jobIds: new Set<string>() };
+        acc.totalQuantity += row.quantity;
+        acc.jobIds.add(row.jobId);
+        byWorker.set(workerId, acc);
+      }
+      return [...byWorker.entries()].map(([workerId, v]) => ({
+        workerId,
+        totalQuantity: v.totalQuantity,
+        jobCount: v.jobIds.size,
+      }));
+    },
   };
 }

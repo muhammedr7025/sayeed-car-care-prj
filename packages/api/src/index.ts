@@ -7,3 +7,4 @@ export {
   createCallerFactory,
 } from "./trpc";
 export type { Context } from "./context";
+export type { UsageAnomalyFlag } from "./inventory-anomaly";
