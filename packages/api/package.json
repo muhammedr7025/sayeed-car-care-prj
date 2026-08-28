@@ -16,7 +16,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "reminders:send": "tsx scripts/send-reminders.ts",
-    "renewals:run": "tsx scripts/renew-subscriptions.ts"
+    "renewals:run": "tsx scripts/renew-subscriptions.ts",
+    "win-back:send": "tsx scripts/send-win-back.ts"
   },
   "dependencies": {
     "@sayyed/auth": "workspace:*",

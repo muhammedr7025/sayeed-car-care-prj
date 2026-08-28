@@ -3,9 +3,17 @@
 // this stub logs and always succeeds, same convention as `notificationSender`
 // and `invoiceDelivery`'s dev implementations).
 // pnpm --filter @sayyed/api renewals:run
-import { prisma } from "@sayyed/db";
+import { prisma, createPrismaNotificationRepo } from "@sayyed/db";
 import { dueForRenewal } from "../src/subscription-renewal";
+import { notify } from "../src/notify";
 import type { SubscriptionPaymentPort } from "../src/context";
+
+const notification = createPrismaNotificationRepo(prisma);
+const notificationSender = {
+  send: ({ event, channels, bookingId }: { event: string; channels: string[]; bookingId: string }) => {
+    console.info(`[renew] ${event} for ${bookingId} via ${channels.join("+")} — wire the Notification Engine (INF-6)`);
+  },
+};
 
 const subscriptionPayments: SubscriptionPaymentPort = {
   setupMandate: async () => ({ mandateId: "dev-mandate" }),
@@ -64,14 +72,24 @@ async function main() {
     }
 
     const months = plan.cadence === "QUARTERLY" ? 3 : 1;
+    const newPeriodEnd = addMonths(sub.currentPeriodEnd, months);
     await prisma.subscription.update({
       where: { id: sub.id },
-      data: {
-        currentPeriodEnd: addMonths(sub.currentPeriodEnd, months),
-        creditsRemaining: plan.includedCredits,
-      },
+      data: { currentPeriodEnd: newPeriodEnd, creditsRemaining: plan.includedCredits },
     });
     renewed++;
+
+    // WA-6 — the notification outbox's dedupe key is `(bookingId, event)`;
+    // there's no booking here, so the new period end doubles as the subject
+    // key. It's naturally idempotent per period: the same key only recurs if
+    // the period end doesn't change, which never happens across a real
+    // renewal, and every subsequent period gets its own distinct key.
+    await notify(
+      { repos: { notification }, notificationSender },
+      "SUBSCRIPTION_RENEWAL",
+      `${sub.id}:${newPeriodEnd.toISOString()}`,
+      { planId: plan.id, amountPaise: plan.pricePaise },
+    );
   }
 
   console.info(`[renew] ${nowIso} candidates=${candidates.length} due=${due.length} renewed=${renewed} failed=${failed}`);

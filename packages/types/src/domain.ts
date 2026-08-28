@@ -161,3 +161,6 @@ export type SubscriptionCadence = (typeof SUBSCRIPTION_CADENCES)[number];
  *  clock or credits, cancelling ends the subscription for good. */
 export const SUBSCRIPTION_STATUSES = ["ACTIVE", "PAUSED", "CANCELLED"] as const;
 export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];
+
+/** A customer with no booking in this many days is win-back eligible (WA-6). */
+export const WIN_BACK_THRESHOLD_DAYS = 30;
