@@ -1,0 +1,164 @@
+# Phase 2 — Scale & Retention — Execution Backlog
+
+Same discipline as Phase 1: **write the failing test(s) that encode the
+acceptance criteria → confirm red → implement → confirm green → full
+verification suite → update this doc → commit.** Order respects dependencies.
+"Layer" says where the code lives.
+
+Status legend: ✅ done · 🟡 partial · ⬜ not started
+
+Canonical spec: [`PRD-Doorstep-Luxury-CarCare-Bengaluru.md`](./PRD-Doorstep-Luxury-CarCare-Bengaluru.md)
+§8.5/§8.6/§8.11/§10.2/§10.3/§10.5/§11.5/§12; execution plan:
+[`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-Prompt.md)
+Phase 2 section. Phase 1 status: [`PHASE-1-BACKLOG.md`](./PHASE-1-BACKLOG.md)
+(56/63 ✅; the rest are external-infra/credential items, not code gaps).
+
+**The non-negotiables from Phase 1 still apply, unchanged, to everything below:**
+TDD mandatory · before-photo gate stays server-enforced · every customer-facing
+price still traces to the Pricing Engine (a wallet/subscription credit is a
+*discount line* through `calculatePrice`, never a side-channel deduction) ·
+one app per portal, no cross-portal imports · workers never receive a raw
+customer phone number. Add one more, specific to this phase's ledgers:
+**a derived balance is never a mutable field** — `WalletLedgerEntry` rows are
+append-only, `balance` is always `SUM(entries)` computed on read, so there is
+no field to drift out of sync with its own history.
+
+---
+
+## 0. Infra prerequisites (unblock the real-time / WhatsApp / subscription stories)
+
+Same pattern as Phase 1's INF-4/5/6/7: build the port + injectable fake +
+real-adapter shape now, so flipping in real credentials later is a config
+change, not a code change.
+
+| # | Item | Notes |
+|---|---|---|
+| INF2-1 | Pusher or Ably account (test/sandbox key) — `@sayyed/realtime` package skeleton | Needed for GPS-1's real adapter; the `RealtimeChannel` port + in-memory fake are buildable and fully testable without it |
+| INF2-2 | WhatsApp Business API production access (Meta Cloud API or a BSP like Gupshup/Interakt) | `INF-6`'s dev-logging `NotificationSender` stub is what WA-4's real adapter replaces; every trigger is already testable against the stub |
+| INF2-3 | Razorpay Subscriptions API access (test-mode) — UPI Autopay mandate flow | `SUB-3`'s `SubscriptionPaymentPort` is buildable and testable against a fake; only the real Razorpay Subscriptions call needs this |
+
+---
+
+## 1. Live GPS Tracking (PRD §8.6 full version)
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| GPS-1 ⬜ | `@sayyed/realtime` — a `RealtimeChannel` port (`publish(channel, event, payload)` / a subscribe contract) + in-memory fake for tests | — | new pure pkg | publish/subscribe round-trips in-process; no module-level mutable state (matches the NFR gate every other engine already passes) |
+| GPS-2 ⬜ | `job.updateLocation` — worker publishes a position update while `EN_ROUTE`/`ARRIVED`; persists the job's last-known location | GPS-1, JOB-2 | api+db | owned-job only; rejects outside `EN_ROUTE`/`ARRIVED`; publishes on the booking's channel; a bad/missing geo is `BAD_REQUEST` |
+| GPS-3 ⬜ | `tracking.channelFor` — customer-owned booking only, returns the channel name to subscribe to (never a worker's raw identity beyond what TRK-2 already exposes) | GPS-1 | api | `FORBIDDEN` for another customer's booking; channel name is deterministic from `bookingId`, never guessable from anything else |
+| GPS-4 ⬜ | `estimateEta` — pure function: haversine distance ÷ an average speed profile, clamped to a sane floor/ceiling | `@sayyed/geo` | pure fn (`@sayyed/geo` or `booking-engine`) | matches a hand-computed distance/speed table; degenerate inputs (same point, zero speed) don't divide-by-zero or return negative/NaN |
+| GPS-5 ⬜ | Customer Portal live map — subscribes to `tracking.channelFor`'s channel, re-renders position + recalculated ETA on each event | GPS-2/3/4 | ui | component test drives a mocked event stream (no real Pusher/Ably in tests); the ETA shown updates when a new position event fires |
+
+---
+
+## 2. WhatsApp Notification Suite (PRD §8.11 full version)
+
+NOTIF-1 (Phase 1) already built the outbox/idempotency core and wired 3
+triggers (`BOOKING_CONFIRMED`, `SERVICE_COMPLETED`, and the additional-work
+path only partially). This phase is "every trigger PRD §8.11 lists, each
+proven to fire exactly once."
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| WA-1 ⬜ | Extend `NotificationEvent` to the full §8.11 set: `BOOKING_REMINDER_T1_DAY`, `BOOKING_REMINDER_T1_HOUR`, `WORKER_EN_ROUTE`, `WORKER_ARRIVED`, `ADDITIONAL_WORK_REQUESTED`, `INVOICE_READY`, `SUBSCRIPTION_RENEWAL`, `WIN_BACK` (already declared but unused: en-route/arrived/additional-work) | NOTIF-1 | types | schema/type update only; every event has an outbox row shape test |
+| WA-2 ⬜ | Wire the job-execution triggers at their real transition points: `job.startNavigation` → `WORKER_EN_ROUTE`, `job.arrive` → `WORKER_ARRIVED`, `additionalWork.raise` → `ADDITIONAL_WORK_REQUESTED` | WA-1 | api | one `notify()` call per transition; idempotency test per trigger (call the flow twice, sender called once), mirroring NOTIF-1's own test pattern |
+| WA-3 ⬜ | `INVOICE_READY` trigger from `invoice.forBooking` | WA-1, INV-2 | api | fires once per invoice, not once per `forBooking` call (the procedure is already idempotent on the invoice itself — the notify call must respect that, not re-fire on the second, already-generated-invoice call) |
+| WA-4 ⬜ | Scheduled reminders — pure `dueReminders({ bookings, nowIso })` selecting bookings crossing the T-1-day / T-1-hour boundary, + a cron entrypoint (mirrors `purge-expired-pii.ts`'s shape) | WA-1 | pure fn + `packages/db` script | exact-boundary tests (just crossed vs. not yet vs. already past); calling twice in the same window does not re-fire (needs its own dedupe key distinct from the booking-status outbox key, since there's no status transition to hang it on) |
+| WA-5 ⬜ | `@sayyed/notifications` — real WhatsApp Business Cloud API adapter implementing `NotificationSender`, injected `fetch` for tests | INF2-2 | new pkg | request-shape tests against a fake `fetch` (template name, recipient, params); real send is blocked on INF2-2 credentials |
+| WA-6 ⬜ | `SUBSCRIPTION_RENEWAL` / `WIN_BACK` triggers | WA-1, SUB-6 | api | renewal fires from the billing-cycle cron (SUB-6); win-back fires from a "no booking in N days" query, both idempotent per period |
+
+---
+
+## 3. Subscription Engine (PRD §8.5, §12)
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| SUB-1 ⬜ | `SubscriptionPlan` entity + admin CRUD (name, cadence, included credits, pricePaise) | ADM-1 pattern | api+db | mirrors `UpsellItem`'s admin-CRUD shape; `active:false` is the retire path, same convention as every other catalog |
+| SUB-2 ⬜ | `Subscription` model — customer, plan, `status: ACTIVE\|PAUSED\|CANCELLED`, `currentPeriodEnd`, `creditsRemaining` | SUB-1 | db | one active subscription per customer per plan-family (constraint test) |
+| SUB-3 ⬜ | `SubscriptionPaymentPort` (mandate setup / charge) + a fake for tests; `subscription.subscribe` creates the `Subscription` + calls the port | SUB-2, INF2-3 | api | port call asserted with the right amount/cadence; a port failure leaves no orphaned `Subscription` row (test the rollback) |
+| SUB-4 ⬜ | `subscription.pause` / `resume` / `cancel` / `upgrade` | SUB-2 | api | pause ≠ cancel (PRD §16 explicitly calls this out as a churn-mitigation UX, not cosmetic) — a paused subscription doesn't consume `currentPeriodEnd`/bill while paused, resume picks the clock back up; upgrade preserves unused credits pro-rated |
+| SUB-5 ⬜ | Credit/usage tracking — a booking that redeems a subscription credit decrements `creditsRemaining`; blocks (or falls back to pay-as-you-go, product decision — document it) at zero | SUB-2, BOOK-1 | api | decrement is atomic with the booking write (no double-spend under concurrent bookings — test via two near-simultaneous redemptions against `creditsRemaining: 1`) |
+| SUB-6 ⬜ | Auto-renewal billing cycle — cron entrypoint: due subscriptions get `currentPeriodEnd` advanced + credits reset + a charge via the port | SUB-3, SUB-2 | `packages/db` script | idempotent per period (re-running the cron the same day doesn't double-charge); a failed charge doesn't silently renew |
+| SUB-7 ⬜ | Customer Portal subscribe/pause/resume/cancel UI; Admin Portal plan CRUD UI | SUB-1..4 | ui | e2e: subscribe → redeem a credit → pause → resume (build prompt's explicit acceptance path) |
+
+---
+
+## 4. Wallet System
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| WAL-1 ⬜ | `WalletLedgerEntry` — append-only (`customerId`, `amountPaise`, `reason`, `refId?`, `createdAt`); **no mutable balance field anywhere** | — | db | schema has no `Wallet.balance` column at all — the absence itself is the guardrail, not just a convention |
+| WAL-2 ⬜ | `wallet.balance` — `SUM(entries)` for a customer, computed on read | WAL-1 | api | balance after N credits/debits matches a hand-summed ledger; a debit larger than the current balance is rejected before it's ever written (no negative-balance row) |
+| WAL-3 ⬜ | `WalletRepo.credit`/`debit` — internal, called by other flows (referral, cancellation, subscription top-up), each write audit-logged | WAL-1 | api | every credit/debit has a `reason` + optional `refId` back to what caused it (referral id, booking id, subscription id) — traceable, per PRD §11.6's audit mandate |
+| WAL-4 ⬜ | Wallet application at checkout | WAL-2, `calculatePrice`'s existing `WALLET_CREDIT` discount kind | api | `booking.createDraft` accepts an optional wallet-application amount, capped at `min(requested, available balance)`, passed to `calculatePrice` as a `WALLET_CREDIT` discount (the pricing-engine already has this discount kind from Phase 1 — this wires a real balance into it, nothing new to add there) — a debit ledger entry is written only once the booking actually confirms, not at draft time (a draft can be abandoned) |
+| WAL-5 ⬜ | Customer Portal wallet balance display + apply-at-checkout UI | WAL-2/4 | ui | shows the current balance; the checkout amount reflects the applied credit before payment |
+
+---
+
+## 5. Referral Program
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| REF-1 ⬜ | `ReferralCode` — one per customer, generated on first request (deterministic-length, unambiguous alphabet — no `0/O`, `1/I`) | — | api+db | idempotent (asking twice returns the same code); collision-free generation tested at volume |
+| REF-2 ⬜ | `referral.redeem` — validates the code, credits both parties via `WalletRepo.credit` (WAL-3) with `reason: "REFERRAL"` | REF-1, WAL-3 | api | **self-referral is rejected** (a customer's own code against their own account) — this is the explicit fraud-guard test the build prompt calls out by name; one redemption per referred (new) customer, a second attempt is `CONFLICT` |
+| REF-3 ⬜ | Customer Portal "invite & earn" screen — share the code, see redemption history | REF-1/2 | ui | shows the code + a running list of successful redemptions and the credit each earned |
+
+---
+
+## 6. Manager: Route Optimization & Staff Performance Analytics (PRD §10.2/§10.3)
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| RTE-1 ⬜ | `@sayyed/dispatch-engine` gains a route-clustering function: given a zone's jobs for the day + each available worker's start point, group into per-worker route clusters (greedy nearest-neighbor is enough — PRD doesn't demand a TSP solver) | `@sayyed/geo` | pure fn | deterministic given the same input (a tie-break rule, matching `autoAssign`'s existing determinism test pattern from Phase 0); a worker's cluster never exceeds their remaining shift capacity |
+| RTE-2 ⬜ | `manager.routePlan` — surfaces the clustered routes for a zone/day; Manager Portal UI to view (list or simple map) | RTE-1 | api+ui | zone-scoped like every other manager procedure; a manual reassignment (MGR-2, already built) can still override a clustered assignment |
+| PERF-1 ⬜ | Staff performance metrics — jobs completed, avg rating (from RATE-1's `Review`), punctuality (SLA-breach data the dashboard repo already computes), upsell conversion (`AdditionalWorkRequest` approval rate) | RATE-1, MGR-1 | api | one query per worker per date range; a worker with zero jobs in range returns zeroed metrics, not a divide-by-zero |
+| PERF-2 ⬜ | Manager Portal staff performance UI | PERF-1 | ui | a per-worker card/table for the manager's own zone |
+
+---
+
+## 7. Inventory Tracking, full (PRD §10.5, §12 Inventory Engine)
+
+WKR-2 (Phase 1) built usage *logging* + a zone-level restock *alert* threshold
+on cumulative usage. This phase adds actual stock levels, so "restock" means
+something concrete, plus anomaly detection.
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| INV2-1 ⬜ | `InventoryStock` — per-hub, per-`ConsumableItem` quantity-on-hand | WKR-2 | db | one row per (hub, item); never negative (a decrement past zero is rejected, not clamped silently) |
+| INV2-2 ⬜ | Usage decrements stock; `admin`/`manager` restock mutation increments it | INV2-1, WKR-2's `consumable.logUsage` | api | logging usage at a hub with insufficient stock is `PRECONDITION_FAILED`, not a silent negative; a restock is audit-logged like every other admin write |
+| INV2-3 ⬜ | Usage-vs-job-count anomaly flag — pure function comparing a worker's per-job consumable usage against the hub/zone median, flagging outliers | INV2-2 | pure fn | a worker at exactly the median is never flagged; a worker at N standard deviations (or a simple ratio threshold, documented) above it is — this is a wastage/pilferage *signal*, not an accusation, framed that way in the UI copy |
+| INV2-4 ⬜ | Manager/Admin UI: stock levels per hub, restock action, anomaly flags | INV2-1..3 | ui | restock updates the displayed stock immediately (no stale cache, matching the ADM-1 catalog convention) |
+
+---
+
+## 8. Admin: Marketing Campaign Tools & Cohort Analytics (PRD §11.5)
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| MKT-1 ⬜ | Segment builder — a filter DSL (zone, vehicle segment, subscription status, "churn risk" = no booking in N days) resolving to a customer-id list | SUB-2 (for subscription status) | pure fn + api | each filter dimension is independently testable; combining filters is an AND (documented, tested) |
+| MKT-2 ⬜ | `admin.createCampaign` / `sendCampaign` — records a campaign against a segment, triggers `notify()`-style sends through the WhatsApp sender (WA-5) | MKT-1, WA-5 | api | a campaign send is idempotent per campaign (re-triggering doesn't re-send to customers already sent to); audit-logged |
+| MKT-3 ⬜ | Cohort retention curve — pure function: group customers by signup month, compute % with ≥1 booking in each subsequent month | — | pure fn | a synthetic cohort with known retention produces the exact expected curve; a cohort with zero customers doesn't divide-by-zero |
+| MKT-4 ⬜ | Admin Portal UI: segment builder, campaign creation, retention curve chart | MKT-1..3 | ui | building a segment shows a live matching-customer count before sending |
+
+---
+
+## Suggested execution order
+
+Pure/testable-without-new-infra work first, so nothing is blocked waiting on
+INF2-1/2/3:
+
+```
+GPS-4 (pure ETA) → WAL-1 → WAL-2 → WAL-3 → REF-1 → REF-2 → WAL-4
+→ RTE-1 → PERF-1 → INV2-1 → INV2-2 → INV2-3 → MKT-3 → MKT-1
+→ WA-1 → WA-2 → WA-3 → WA-4
+→ SUB-1 → SUB-2 → SUB-4 (structure) → SUB-5
+→ GPS-1 → GPS-2 → GPS-3 (needs INF2-1 for the real adapter; the port + fake ship regardless)
+→ SUB-3 → SUB-6 (needs INF2-3 for the real charge; the port + fake ship regardless)
+→ WA-5 → WA-6 (needs INF2-2 for the real send; the port + fake ship regardless)
+→ UI passes: WAL-5, REF-3, RTE-2, PERF-2, INV2-4, GPS-5, SUB-7, MKT-2, MKT-4
+```
+
+**Phase 2 acceptance criteria (from the build prompt):** subscriptions and
+wallet are fully functional revenue paths; WhatsApp is the primary
+notification channel and verified duplicate-free; managers have route
+optimization and performance visibility across 5–8 zones.

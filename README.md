@@ -39,7 +39,8 @@ reads as "the sign-in redirect works" right up until you need a real session.
 
 Plans: [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-Prompt.md)
 (canonical) · [`BUILD-PLAN.md`](./BUILD-PLAN.md) (what's built) ·
-[`PHASE-1-BACKLOG.md`](./PHASE-1-BACKLOG.md) (what's left, as TDD slices).
+[`PHASE-1-BACKLOG.md`](./PHASE-1-BACKLOG.md) (Phase 1 status: 56/63 ✅) ·
+[`PHASE-2-BACKLOG.md`](./PHASE-2-BACKLOG.md) (Phase 2, as TDD slices).
 
 ## Getting started
 

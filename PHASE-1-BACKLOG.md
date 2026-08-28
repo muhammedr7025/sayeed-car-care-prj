@@ -154,7 +154,10 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 ---
 
-## 6. Phase 2 / Phase 3 (outline only — not scoped here)
+## 6. Phase 2 / Phase 3
+
+Phase 2 is now scoped in detail in [`PHASE-2-BACKLOG.md`](./PHASE-2-BACKLOG.md)
+(same TDD-slice format as this doc). Phase 3 remains an outline only.
 
 **Phase 2:** live GPS tracking · full WhatsApp notification suite (idempotent) ·
 subscriptions + UPI Autopay · wallet/credit ledger (derived balance, never a
