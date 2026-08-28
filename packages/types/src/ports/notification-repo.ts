@@ -1,11 +1,18 @@
-/** Business events that fan out to customer notifications (NOTIF-1). MVP
- *  wires the first two; the rest are reserved for later transitions. */
+/** Business events that fan out to customer notifications (NOTIF-1, WA-1 —
+ *  the full PRD §8.11 trigger set). Each is wired to its transition point by
+ *  WA-2/WA-3/WA-6; the outbox's `(bookingId, event)` dedupe key is what makes
+ *  every one of them safe to fire exactly once regardless of retries. */
 export type NotificationEvent =
   | "BOOKING_CONFIRMED"
-  | "SERVICE_COMPLETED"
+  | "BOOKING_REMINDER_T1_DAY"
+  | "BOOKING_REMINDER_T1_HOUR"
   | "WORKER_EN_ROUTE"
   | "WORKER_ARRIVED"
-  | "ADDITIONAL_WORK_REQUESTED";
+  | "ADDITIONAL_WORK_REQUESTED"
+  | "SERVICE_COMPLETED"
+  | "INVOICE_READY"
+  | "SUBSCRIPTION_RENEWAL"
+  | "WIN_BACK";
 
 export type NotificationChannel = "WHATSAPP" | "EMAIL" | "SMS" | "PUSH";
 

@@ -5,7 +5,7 @@ import { createInMemoryOtpStore } from "@sayyed/auth";
 import type { OtpServices } from "../context";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
-import { createInMemoryJobRepo, createInMemoryPhotoRepo } from "../repos";
+import { createInMemoryJobRepo, createInMemoryPhotoRepo, createInMemoryNotificationRepo } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
 const WORKER = "u_worker";
@@ -115,13 +115,18 @@ function jobCaller(opts: {
   role?: "worker" | "customer";
   userId?: string;
   otp?: OtpServices | null;
+  notification?: ReturnType<typeof createInMemoryNotificationRepo>;
 } = {}) {
   const jobRepo = createInMemoryJobRepo(opts.entries ?? [entry({ addressGeo: HUB_GEO })]);
   const photoRepo = createInMemoryPhotoRepo(opts.photos ?? []);
   const api = createCaller(
     makeTestContext({
       principal: { userId: opts.userId ?? WORKER, role: opts.role ?? "worker", zoneIds: [] },
-      repos: makeTestRepos({ job: jobRepo, photo: photoRepo }),
+      repos: makeTestRepos({
+        job: jobRepo,
+        photo: photoRepo,
+        ...(opts.notification ? { notification: opts.notification } : {}),
+      }),
       now: () => NOW,
       otp: opts.otp === undefined ? null : opts.otp,
     })
@@ -160,6 +165,15 @@ describe("job.startNavigation", () => {
       jobCaller({ role: "customer" }).api.job.startNavigation({ jobId: "job_1" })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
+
+  it("(WA-2) fires WORKER_EN_ROUTE for the job's booking", async () => {
+    const notification = createInMemoryNotificationRepo();
+    const { api } = jobCaller({ entries: [entry({ status: "ASSIGNED", bookingId: "bk_1" })], notification });
+    await api.job.startNavigation({ jobId: "job_1" });
+    expect(notification.records).toEqual([
+      expect.objectContaining({ dedupeKey: "bk_1:WORKER_EN_ROUTE" }),
+    ]);
+  });
 });
 
 describe("job.arrive", () => {
@@ -193,6 +207,16 @@ describe("job.arrive", () => {
     await expect(anon.job.arrive({ jobId: "job_1", geo: HUB_GEO })).rejects.toMatchObject({
       code: "UNAUTHORIZED",
     });
+  });
+
+  it("(WA-2) fires WORKER_ARRIVED for the job's booking", async () => {
+    const notification = createInMemoryNotificationRepo();
+    const { api } = jobCaller({
+      entries: [entry({ status: "EN_ROUTE", addressGeo: HUB_GEO, bookingId: "bk_1" })],
+      notification,
+    });
+    await api.job.arrive({ jobId: "job_1", geo: NEARBY_GEO });
+    expect(notification.records).toEqual([expect.objectContaining({ dedupeKey: "bk_1:WORKER_ARRIVED" })]);
   });
 });
 

@@ -7,6 +7,7 @@ import {
   createInMemoryVehicleRepo,
   createInMemoryBookingRepo,
   createInMemoryInvoiceRepo,
+  createInMemoryNotificationRepo,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -63,9 +64,14 @@ const booking = (over: Partial<Booking> = {}): Booking => ({
   ...over,
 });
 
-function caller(opts: { booking?: Booking; delivery?: ReturnType<typeof vi.fn> } = {}) {
+function caller(opts: {
+  booking?: Booking;
+  delivery?: ReturnType<typeof vi.fn>;
+  notification?: ReturnType<typeof createInMemoryNotificationRepo>;
+} = {}) {
   const invoiceRepo = createInMemoryInvoiceRepo();
   const deliver = opts.delivery ?? vi.fn();
+  const notification = opts.notification ?? createInMemoryNotificationRepo();
   const api = createCaller(
     makeTestContext({
       principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
@@ -76,10 +82,11 @@ function caller(opts: { booking?: Booking; delivery?: ReturnType<typeof vi.fn> }
         vehicle: createInMemoryVehicleRepo([suv]),
         booking: createInMemoryBookingRepo([opts.booking ?? booking()]),
         invoice: invoiceRepo,
+        notification,
       }),
     })
   );
-  return { api, invoiceRepo, deliver };
+  return { api, invoiceRepo, deliver, notification };
 }
 
 describe("invoice.forBooking", () => {
@@ -113,6 +120,14 @@ describe("invoice.forBooking", () => {
     expect(second.invoice.number).toBe(first.invoice.number);
     expect(invoiceRepo.invoices).toHaveLength(1);
     expect(deliver).not.toHaveBeenCalled();
+  });
+
+  it("(WA-3) fires INVOICE_READY once on first generation, not again on the idempotent second call", async () => {
+    const { api, notification } = caller();
+    await api.invoice.forBooking({ bookingId: "bk_1" });
+    await api.invoice.forBooking({ bookingId: "bk_1" });
+
+    expect(notification.records).toEqual([expect.objectContaining({ dedupeKey: "bk_1:INVOICE_READY" })]);
   });
 
   it("persists the invoice with a placeholder pdfStorageKey (INF-7)", async () => {

@@ -9,6 +9,7 @@ import {
 } from "@sayyed/invoicing";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
+import { notify } from "../notify";
 
 /** GST rate for car-care services (PRD §8.8). One flat rate for now — a
  *  per-category rate table is an ADM-1 follow-up. */
@@ -95,6 +96,11 @@ export const invoiceRouter = router({
         pdf,
         toEmail: null,
       });
+
+      // WA-3 — only on first generation, never on the idempotent "already
+      // generated" early-return above, so a repeat forBooking call (the
+      // procedure's own idempotency) never re-fires the notification either.
+      await notify(ctx, "INVOICE_READY", booking.id, { invoiceNumber: saved.number });
 
       return { invoice: saved, pdfBase64: Buffer.from(pdf).toString("base64") };
     }),

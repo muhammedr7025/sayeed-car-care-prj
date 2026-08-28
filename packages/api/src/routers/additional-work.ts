@@ -4,6 +4,7 @@ import { assertTransitionAllowed, JobTransitionError, type JobGuardContext } fro
 import { assertZoneAccess, AccessDeniedError } from "@sayyed/auth";
 import { router, workerProcedure, protectedProcedure, managerProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
+import { notify } from "../notify";
 
 /** A custom (non-catalog) quote above this needs a manager's sign-off
  *  before the customer can approve it (PRD §9.3). */
@@ -103,6 +104,7 @@ export const additionalWorkRouter = router({
         expiresAt,
       });
       await ctx.repos.job.setStatus(input.jobId, "ADDITIONAL_WORK", new Date(ctx.now()).toISOString());
+      await notify(ctx, "ADDITIONAL_WORK_REQUESTED", job.bookingId, { requestId: request.id });
       return request;
     }),
 

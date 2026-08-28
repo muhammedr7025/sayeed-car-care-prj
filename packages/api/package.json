@@ -11,10 +11,11 @@
     "./webhooks/razorpay": "./src/webhooks/razorpay.ts"
   },
   "scripts": {
-    "lint": "eslint src",
+    "lint": "eslint src scripts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "reminders:send": "tsx scripts/send-reminders.ts"
   },
   "dependencies": {
     "@sayyed/auth": "workspace:*",
@@ -31,6 +32,7 @@
     "zod": "^3.24.1"
   },
   "devDependencies": {
-    "@types/node": "^22.10.2"
+    "@types/node": "^22.10.2",
+    "tsx": "^4.19.2"
   }
 }

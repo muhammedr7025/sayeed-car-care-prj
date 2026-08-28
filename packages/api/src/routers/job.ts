@@ -169,7 +169,9 @@ export const jobRouter = router({
       assertRepos(ctx);
       const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
       assertJobTransition(job.status, "EN_ROUTE");
-      return ctx.repos.job.setStatus(input.jobId, "EN_ROUTE", new Date(ctx.now()).toISOString());
+      const updated = await ctx.repos.job.setStatus(input.jobId, "EN_ROUTE", new Date(ctx.now()).toISOString());
+      await notify(ctx, "WORKER_EN_ROUTE", updated.bookingId, { jobId: input.jobId });
+      return updated;
     }),
 
   /**
@@ -191,7 +193,9 @@ export const jobRouter = router({
           message: `OUT_OF_RANGE: you must be within ${ARRIVAL_RADIUS_METERS}m of the address to mark arrival`,
         });
       }
-      return ctx.repos.job.setStatus(input.jobId, "ARRIVED", new Date(ctx.now()).toISOString());
+      const updated = await ctx.repos.job.setStatus(input.jobId, "ARRIVED", new Date(ctx.now()).toISOString());
+      await notify(ctx, "WORKER_ARRIVED", updated.bookingId, { jobId: input.jobId });
+      return updated;
     }),
 
   /**

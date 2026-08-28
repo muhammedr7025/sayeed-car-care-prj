@@ -9,6 +9,7 @@ import {
   createInMemoryAddressRepo,
   createInMemoryAdditionalWorkRepo,
   createInMemoryUpsellRepo,
+  createInMemoryNotificationRepo,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -51,7 +52,12 @@ const jobEntry = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function makeApis(over: { jobStatus?: string; managerZones?: string[]; upsellSeed?: UpsellItem[] } = {}) {
+function makeApis(over: {
+  jobStatus?: string;
+  managerZones?: string[];
+  upsellSeed?: UpsellItem[];
+  notification?: ReturnType<typeof createInMemoryNotificationRepo>;
+} = {}) {
   const jobRepo = createInMemoryJobRepo([jobEntry({ status: over.jobStatus ?? "IN_PROGRESS" })]);
   const awRepo = createInMemoryAdditionalWorkRepo();
   const repos = makeTestRepos({
@@ -60,6 +66,7 @@ function makeApis(over: { jobStatus?: string; managerZones?: string[]; upsellSee
     booking: createInMemoryBookingRepo([booking]),
     address: createInMemoryAddressRepo([{ id: "addr_1", ownerId: CUSTOMER, zoneId: ZONE }]),
     upsell: createInMemoryUpsellRepo(over.upsellSeed ?? []),
+    ...(over.notification ? { notification: over.notification } : {}),
   });
   const worker = createCaller(makeTestContext({ principal: { userId: WORKER, role: "worker", zoneIds: [] }, now: () => NOW, repos }));
   const customer = createCaller(makeTestContext({ principal: { userId: CUSTOMER, role: "customer", zoneIds: [] }, now: () => NOW, repos }));
@@ -173,6 +180,15 @@ describe("additionalWork.raise", () => {
     await expect(
       worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 })
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("(WA-2) fires ADDITIONAL_WORK_REQUESTED for the job's booking", async () => {
+    const notification = createInMemoryNotificationRepo();
+    const { worker } = makeApis({ notification });
+    await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "clay_bar", quotedPricePaise: 50_000 });
+    expect(notification.records).toEqual([
+      expect.objectContaining({ dedupeKey: "bk_1:ADDITIONAL_WORK_REQUESTED" }),
+    ]);
   });
 });
 

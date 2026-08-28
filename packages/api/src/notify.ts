@@ -12,7 +12,7 @@ const MVP_CHANNELS: NotificationChannel[] = ["WHATSAPP", "EMAIL"];
  * still sends a single message. A no-op when no sender is wired.
  */
 export async function notify(
-  ctx: { repos: Repos; notificationSender: Context["notificationSender"] },
+  ctx: { repos: Pick<Repos, "notification">; notificationSender: Context["notificationSender"] },
   event: NotificationEvent,
   bookingId: string,
   payload: Record<string, unknown> = {}

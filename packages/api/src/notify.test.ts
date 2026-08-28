@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import type { Booking } from "@sayyed/types";
+import type { Booking, NotificationEvent } from "@sayyed/types";
 import { notify } from "./notify";
 import { appRouter, createCallerFactory } from "./index";
 import { makeTestContext, makeTestRepos } from "./testing";
@@ -39,6 +39,32 @@ describe("notify (NOTIF-1)", () => {
     const notification = createInMemoryNotificationRepo();
     await notify({ repos: makeTestRepos({ notification }), notificationSender: null }, "SERVICE_COMPLETED", "bk_9");
     expect(notification.records).toHaveLength(1);
+  });
+
+  it("(WA-1) every PRD §8.11 event is a valid, dedupe-safe outbox event", async () => {
+    const events: NotificationEvent[] = [
+      "BOOKING_CONFIRMED",
+      "BOOKING_REMINDER_T1_DAY",
+      "BOOKING_REMINDER_T1_HOUR",
+      "WORKER_EN_ROUTE",
+      "WORKER_ARRIVED",
+      "ADDITIONAL_WORK_REQUESTED",
+      "SERVICE_COMPLETED",
+      "INVOICE_READY",
+      "SUBSCRIPTION_RENEWAL",
+      "WIN_BACK",
+    ];
+    const notification = createInMemoryNotificationRepo();
+    const send = vi.fn();
+    const ctx = { repos: makeTestRepos({ notification }), notificationSender: { send } };
+
+    for (const event of events) {
+      await notify(ctx, event, "bk_multi");
+      await notify(ctx, event, "bk_multi"); // each one, retried, still fires once
+    }
+
+    expect(notification.records.map((r) => r.event)).toEqual(events);
+    expect(send).toHaveBeenCalledTimes(events.length);
   });
 });
 
