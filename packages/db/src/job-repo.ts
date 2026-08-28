@@ -30,6 +30,11 @@ function toDetail(row: PrismaJob & { booking: PrismaBooking & { address: PrismaA
     startedAt: row.startedAt ? row.startedAt.toISOString() : null,
     durationMinutes: row.durationMinutes ?? null,
     signedOffAt: row.signedOffAt ? row.signedOffAt.toISOString() : null,
+    lastKnownGeo:
+      row.lastLocationLat != null && row.lastLocationLng != null
+        ? { lat: row.lastLocationLat, lng: row.lastLocationLng }
+        : null,
+    lastLocationAt: row.lastLocationAt ? row.lastLocationAt.toISOString() : null,
   };
 }
 
@@ -131,6 +136,14 @@ export function createPrismaJobRepo(prisma: PrismaClient): JobRepo {
         select: { booking: { select: { customer: { select: { phone: true } } } } },
       });
       return row?.booking.customer.phone ?? null;
+    },
+    async updateLocation(jobId, geo, atIso) {
+      const row = await prisma.job.update({
+        where: { id: jobId },
+        data: { lastLocationLat: geo.lat, lastLocationLng: geo.lng, lastLocationAt: new Date(atIso) },
+        include: { booking: { include: { address: true } } },
+      });
+      return toDetail(row);
     },
   };
 }

@@ -199,6 +199,31 @@ export const jobRouter = router({
     }),
 
   /**
+   * A live position update while the worker is on the way or on-site
+   * (GPS-2). Publishes on the booking's own channel so a subscribed
+   * customer session (GPS-3) gets it in real time; the DB write is what
+   * `job.get`/a page refresh falls back to if nobody was actively watching.
+   */
+  updateLocation: workerProcedure
+    .input(z.object({ jobId: z.string().min(1), geo: GeoPointSchema }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const job = await assertOwnedJob(ctx.repos, input.jobId, ctx.principal.userId);
+      if (job.status !== "EN_ROUTE" && job.status !== "ARRIVED") {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "location updates only apply while EN_ROUTE or ARRIVED",
+        });
+      }
+      const updated = await ctx.repos.job.updateLocation(input.jobId, input.geo, new Date(ctx.now()).toISOString());
+      await ctx.realtime?.publish(`booking:${updated.bookingId}`, "position", {
+        geo: input.geo,
+        atIso: updated.lastLocationAt,
+      });
+      return { lastKnownGeo: updated.lastKnownGeo, lastLocationAt: updated.lastLocationAt };
+    }),
+
+  /**
    * Persists one before-photo (PRD §9.2, §9.4; JOB-3). Only allowed once
    * ARRIVED. Idempotent on `(jobId, sha256)` — a retried upload of the same
    * bytes never creates a duplicate `PhotoAsset` (the repo/DB-level

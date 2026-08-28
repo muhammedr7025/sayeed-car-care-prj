@@ -2,6 +2,7 @@ import type { Principal, OtpStore, OtpConfig } from "@sayyed/auth";
 import type { Role } from "@sayyed/types";
 import type { PrismaClient } from "@sayyed/db";
 import type { RazorpayOrderPayload } from "@sayyed/payments";
+import type { RealtimeChannel } from "@sayyed/realtime";
 import type { Repos } from "./repos";
 
 /** OTP dependencies for the `auth` router — wired per portal in Phase 1. */
@@ -78,6 +79,8 @@ export interface Context {
   repos: Repos | null;
   invoiceDelivery: InvoiceDelivery | null;
   notificationSender: NotificationSender | null;
+  /** GPS-1 — the real-time position/status fan-out. `null` until wired. */
+  realtime: RealtimeChannel | null;
   /** Server clock (ms since epoch) — injected so time-dependent procedures are testable. */
   now: () => number;
 }

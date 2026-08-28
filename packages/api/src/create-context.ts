@@ -37,9 +37,17 @@ import {
   createPrismaSubscriptionPlanRepo,
   createPrismaSubscriptionRepo,
 } from "@sayyed/db";
+import { createInMemoryRealtimeChannel } from "@sayyed/realtime";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
 import type { Repos } from "./repos";
+
+/** GPS-1 — module-level singleton, not created per-request (mirrors the
+ *  `prisma` singleton below). A real production deployment needs the actual
+ *  Pusher/Ably adapter (INF2-1): this in-memory channel only fans out within
+ *  one Node process, which is enough for local dev / a single instance, but
+ *  not a substitute for a hosted pub/sub service across multiple instances. */
+const realtimeChannel = createInMemoryRealtimeChannel();
 
 /**
  * Base tRPC context shared by every portal's route handler.
@@ -140,6 +148,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     repos,
     invoiceDelivery,
     notificationSender,
+    realtime: realtimeChannel,
     now: () => Date.now(),
   };
 }

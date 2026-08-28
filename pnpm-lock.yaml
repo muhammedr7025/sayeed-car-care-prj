@@ -354,6 +354,9 @@ importers:
       '@sayyed/pricing-engine':
         specifier: workspace:*
         version: link:../pricing-engine
+      '@sayyed/realtime':
+        specifier: workspace:*
+        version: link:../realtime
       '@sayyed/slot-availability':
         specifier: workspace:*
         version: link:../slot-availability
@@ -465,6 +468,8 @@ importers:
       '@sayyed/types':
         specifier: workspace:*
         version: link:../types
+
+  packages/realtime: {}
 
   packages/slot-availability: {}
 

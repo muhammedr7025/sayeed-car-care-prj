@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { assertNoRawCustomerPhone } from "@sayyed/types";
 import type { JobQueueEntry, PhotoAsset } from "@sayyed/types";
 import { createInMemoryOtpStore } from "@sayyed/auth";
-import type { OtpServices } from "../context";
+import type { OtpServices, Context } from "../context";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import { createInMemoryJobRepo, createInMemoryPhotoRepo, createInMemoryNotificationRepo } from "../repos";
@@ -116,6 +116,7 @@ function jobCaller(opts: {
   userId?: string;
   otp?: OtpServices | null;
   notification?: ReturnType<typeof createInMemoryNotificationRepo>;
+  realtime?: Context["realtime"];
 } = {}) {
   const jobRepo = createInMemoryJobRepo(opts.entries ?? [entry({ addressGeo: HUB_GEO })]);
   const photoRepo = createInMemoryPhotoRepo(opts.photos ?? []);
@@ -129,6 +130,7 @@ function jobCaller(opts: {
       }),
       now: () => NOW,
       otp: opts.otp === undefined ? null : opts.otp,
+      ...(opts.realtime !== undefined ? { realtime: opts.realtime } : {}),
     })
   );
   return { api, jobRepo, photoRepo };
@@ -217,6 +219,56 @@ describe("job.arrive", () => {
     });
     await api.job.arrive({ jobId: "job_1", geo: NEARBY_GEO });
     expect(notification.records).toEqual([expect.objectContaining({ dedupeKey: "bk_1:WORKER_ARRIVED" })]);
+  });
+});
+
+describe("job.updateLocation", () => {
+  it("(GPS-2) persists the position while EN_ROUTE and publishes it on the booking's channel", async () => {
+    const published: unknown[] = [];
+    const realtime = { publish: (channel: string, event: string, payload: unknown) => { published.push({ channel, event, payload }); } };
+    const { api, jobRepo } = jobCaller({
+      entries: [entry({ status: "EN_ROUTE", bookingId: "bk_1" })],
+      realtime,
+    });
+
+    const result = await api.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } });
+
+    expect(result.lastKnownGeo).toEqual({ lat: 12.9, lng: 77.6 });
+    expect((await jobRepo.getById("job_1"))?.lastKnownGeo).toEqual({ lat: 12.9, lng: 77.6 });
+    expect(published).toEqual([
+      { channel: "booking:bk_1", event: "position", payload: expect.objectContaining({ geo: { lat: 12.9, lng: 77.6 } }) },
+    ]);
+  });
+
+  it("(GPS-2) persists the position while ARRIVED too", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ARRIVED" })] });
+    await expect(api.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } })).resolves.toBeDefined();
+  });
+
+  it("is PRECONDITION_FAILED outside EN_ROUTE/ARRIVED", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "ASSIGNED" })] });
+    await expect(
+      api.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("is FORBIDDEN for a job assigned to someone else", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "EN_ROUTE", workerId: "u_other" })] });
+    await expect(
+      api.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("does not blow up when no realtime channel is wired", async () => {
+    const { api } = jobCaller({ entries: [entry({ status: "EN_ROUTE" })], realtime: null });
+    await expect(api.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } })).resolves.toBeDefined();
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.job.updateLocation({ jobId: "job_1", geo: { lat: 12.9, lng: 77.6 } })).rejects.toMatchObject({
+      code: "UNAUTHORIZED",
+    });
   });
 });
 

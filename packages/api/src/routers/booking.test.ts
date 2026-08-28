@@ -506,6 +506,7 @@ describe("booking.get", () => {
     booking?: Booking;
     jobStatusByBooking?: Record<string, string>;
     photos?: PhotoAsset[];
+    lastKnownGeo?: { lat: number; lng: number } | null;
   } = {}) {
     const booking = opts.booking ?? draft();
     const jobId = "job_1";
@@ -536,6 +537,8 @@ describe("booking.get", () => {
                 startedAt: null,
                 durationMinutes: null,
                 signedOffAt: null,
+                lastKnownGeo: opts.lastKnownGeo ?? null,
+                lastLocationAt: opts.lastKnownGeo ? "2026-08-27T04:10:00Z" : null,
               };
             },
             async getById() {
@@ -554,6 +557,9 @@ describe("booking.get", () => {
               throw new Error("not used in booking.get tests");
             },
             async getCustomerPhoneForSignOffOtp() {
+              throw new Error("not used in booking.get tests");
+            },
+            async updateLocation() {
               throw new Error("not used in booking.get tests");
             },
           },
@@ -619,5 +625,58 @@ describe("booking.get", () => {
   it("requires authentication", async () => {
     const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
     await expect(anon.booking.get({ bookingId: "bk_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+
+  it("(GPS-3) surfaces the job's last-known position, null until one exists", async () => {
+    const withoutPosition = await caller({ jobStatusByBooking: { bk_1: "EN_ROUTE" } }).booking.get({ bookingId: "bk_1" });
+    expect(withoutPosition.lastKnownGeo).toBeNull();
+
+    const withPosition = await caller({
+      jobStatusByBooking: { bk_1: "EN_ROUTE" },
+      lastKnownGeo: { lat: 12.9, lng: 77.6 },
+    }).booking.get({ bookingId: "bk_1" });
+    expect(withPosition.lastKnownGeo).toEqual({ lat: 12.9, lng: 77.6 });
+    expect(withPosition.lastLocationAt).toBe("2026-08-27T04:10:00Z");
+  });
+});
+
+describe("booking.channelFor", () => {
+  function caller(opts: { booking?: Booking } = {}) {
+    const booking = opts.booking ?? {
+      id: "bk_1",
+      customerId: CUSTOMER,
+      vehicleId: "veh_1",
+      addressId: "addr_1",
+      serviceItemId: "svc",
+      addOnIds: [],
+      slotStartsAt: "2026-09-01T09:00:00+05:30",
+      slotEndsAt: "2026-09-01T12:00:00+05:30",
+      status: "CONFIRMED" as const,
+      priceTraceId: "pt_x",
+      totalPaise: 380_000,
+      paymentMode: "PAY_NOW" as const,
+      walletAppliedPaise: 0,
+      createdAt: "2026-08-20T00:00:00Z",
+    };
+    return createCaller(
+      makeTestContext({
+        principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
+        repos: makeTestRepos({ booking: createInMemoryBookingRepo([booking]) }),
+      })
+    );
+  }
+
+  it("returns the same channel name job.updateLocation publishes on", async () => {
+    const result = await caller().booking.channelFor({ bookingId: "bk_1" });
+    expect(result).toEqual({ channel: "booking:bk_1" });
+  });
+
+  it("is NOT_FOUND for an unknown or another customer's booking", async () => {
+    await expect(caller().booking.channelFor({ bookingId: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.booking.channelFor({ bookingId: "bk_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });

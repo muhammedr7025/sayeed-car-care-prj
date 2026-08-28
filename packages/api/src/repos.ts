@@ -528,6 +528,8 @@ function jobEntryToDetail(e: JobQueueEntry): JobDetail {
     startedAt: e.startedAt ?? null,
     durationMinutes: e.durationMinutes ?? null,
     signedOffAt: e.signedOffAt ?? null,
+    lastKnownGeo: e.lastKnownGeo ?? null,
+    lastLocationAt: e.lastLocationAt ?? null,
   };
 }
 
@@ -595,6 +597,9 @@ export function createInMemoryJobRepo(seed: JobQueueEntry[] = []): JobRepo {
     },
     async getCustomerPhoneForSignOffOtp(jobId) {
       return entries.find((e) => e.jobId === jobId)?.customerPhone ?? null;
+    },
+    async updateLocation(jobId, geo, atIso) {
+      return update(jobId, { lastKnownGeo: geo, lastLocationAt: atIso });
     },
   };
 }

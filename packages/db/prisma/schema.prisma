@@ -468,6 +468,10 @@ model Job {
   arrivedAt             DateTime?
   startedAt             DateTime?
   completedAt           DateTime?
+  // GPS-2 — the worker's last-reported position while EN_ROUTE/ARRIVED.
+  lastLocationLat       Float?
+  lastLocationLng       Float?
+  lastLocationAt        DateTime?
   beforePhotoIds        String[]
   afterPhotoIds         String[]
   checklistCompletionId String?

@@ -29,6 +29,9 @@ export interface JobQueueEntry {
   signedOffAt?: string;
   signOffMethod?: SignOffMethod;
   signOffStorageKey?: string;
+  /** The worker's last-reported position (GPS-2) — unset until the first update. */
+  lastKnownGeo?: GeoPoint;
+  lastLocationAt?: string;
 }
 
 /** A single job's execution-relevant detail (JOB-2/JOB-3/JOB-4/JOB-5) —
@@ -48,6 +51,10 @@ export interface JobDetail {
   durationMinutes: number | null;
   /** Handover sign-off timestamp (JOB-5) — `null` until recorded. */
   signedOffAt: string | null;
+  /** The worker's last-reported position while EN_ROUTE/ARRIVED (GPS-2) —
+   *  `null` until the first update. */
+  lastKnownGeo: GeoPoint | null;
+  lastLocationAt: string | null;
 }
 
 export interface JobRepo {
@@ -94,4 +101,7 @@ export interface JobRepo {
    * carry it.
    */
   getCustomerPhoneForSignOffOtp(jobId: string): Promise<string | null>;
+  /** Persists the worker's latest reported position (GPS-2). The router has
+   *  already checked the job is owned and `EN_ROUTE`/`ARRIVED`. */
+  updateLocation(jobId: string, geo: GeoPoint, atIso: string): Promise<JobDetail>;
 }

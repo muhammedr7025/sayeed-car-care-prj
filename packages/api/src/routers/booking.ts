@@ -61,7 +61,30 @@ export const bookingRouter = router({
         afterPhotoUrls = afterPhotos.map((p) => toPhotoUrl(p.storageKey));
       }
 
-      return { booking, jobStatus: job?.status ?? null, beforePhotoUrls, afterPhotoUrls };
+      return {
+        booking,
+        jobStatus: job?.status ?? null,
+        beforePhotoUrls,
+        afterPhotoUrls,
+        lastKnownGeo: job?.lastKnownGeo ?? null,
+        lastLocationAt: job?.lastLocationAt ?? null,
+      };
+    }),
+
+  /**
+   * The real-time channel name for a booking's live position (GPS-3) —
+   * customer-owned only. The channel name is deterministic from `bookingId`
+   * alone (`booking:<id>`, matching what `job.updateLocation` publishes to)
+   * and carries nothing else — never a worker's raw identity, beyond what
+   * TRK-2's masked job card already exposes.
+   */
+  channelFor: protectedProcedure
+    .input(z.object({ bookingId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const booking = await ctx.repos.booking.getOwned(input.bookingId, ctx.principal.userId);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
+      return { channel: `booking:${booking.id}` };
     }),
 
   /**

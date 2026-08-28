@@ -144,6 +144,8 @@ describe("createPrismaJobRepo", () => {
       startedAt: null,
       durationMinutes: null,
       signedOffAt: null,
+      lastKnownGeo: null,
+      lastLocationAt: null,
     });
     expect(findUnique).toHaveBeenCalledWith({
       where: { id: "job_1" },
