@@ -44,6 +44,10 @@ import type {
   QcRepo,
   QcFlagReason,
   CoachingNote,
+  PriceRule,
+  PriceRuleRepo,
+  AuditRepo,
+  AuditEntry,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -66,6 +70,8 @@ export interface Repos {
   managerDashboard: ManagerDashboardRepo;
   invoice: InvoiceRepo;
   qc: QcRepo;
+  priceRule: PriceRuleRepo;
+  audit: AuditRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -726,6 +732,47 @@ export function createInMemoryQcRepo(
     },
     async listCoachingNotes(workerId) {
       return noteStore.filter((n) => n.workerId === workerId);
+    },
+  };
+}
+
+/** In-memory `PriceRuleRepo` for tests and local dev. */
+export function createInMemoryPriceRuleRepo(seed: PriceRule[] = []): PriceRuleRepo {
+  const rules = [...seed];
+  let counter = seed.length;
+  return {
+    async list() {
+      return [...rules];
+    },
+    async create(rule) {
+      counter += 1;
+      const created = { ...rule, id: `pr_${counter}` } as PriceRule;
+      rules.push(created);
+      return created;
+    },
+    async update(id, patch) {
+      const idx = rules.findIndex((r) => r.id === id);
+      if (idx === -1) throw new Error(`price rule ${id} not found`);
+      rules[idx] = { ...rules[idx], ...patch } as PriceRule;
+      return rules[idx] as PriceRule;
+    },
+  };
+}
+
+/** In-memory `AuditRepo` for tests and local dev — `.entries` exposes what was recorded. */
+export function createInMemoryAuditRepo(): AuditRepo & { entries: AuditEntry[] } {
+  const entries: AuditEntry[] = [];
+  let counter = 0;
+  return {
+    entries,
+    async record(entry) {
+      counter += 1;
+      const recorded: AuditEntry = { ...entry, id: `audit_${counter}`, createdAt: new Date().toISOString() };
+      entries.unshift(recorded);
+      return recorded;
+    },
+    async listRecent(limit) {
+      return entries.slice(0, limit);
     },
   };
 }

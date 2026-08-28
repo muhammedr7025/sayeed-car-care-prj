@@ -73,3 +73,38 @@ export const PriceRuleSchema = z.discriminatedUnion("kind", [
   }),
 ]);
 export type PriceRule = z.infer<typeof PriceRuleSchema>;
+
+/** New-rule input (no `id` yet) + the cross-field rule that a PROMO must
+ *  carry a discount value (ADM-2). */
+export const NewPriceRuleSchema = z
+  .discriminatedUnion("kind", [
+    z.object({ kind: z.literal("ZONE_SURCHARGE"), zoneId: IdSchema, amountPaise: PaiseSchema, active: z.boolean().default(true) }),
+    z.object({
+      kind: z.literal("PEAK_SLOT_SURCHARGE"),
+      amountPaise: PaiseSchema,
+      appliesFrom: IsoDateTimeSchema,
+      appliesTo: IsoDateTimeSchema,
+      active: z.boolean().default(true),
+    }),
+    z.object({
+      kind: z.literal("PROMO"),
+      code: z.string().min(3).max(32),
+      percentOff: z.number().gt(0).lte(100).optional(),
+      amountOffPaise: PaiseSchema.optional(),
+      expiresAt: IsoDateTimeSchema,
+      maxRedemptions: z.number().int().positive().optional(),
+      active: z.boolean().default(true),
+    }),
+    z.object({ kind: z.literal("REFERRAL_CREDIT"), amountPaise: PaiseSchema, active: z.boolean().default(true) }),
+    z.object({ kind: z.literal("SUBSCRIPTION_DISCOUNT"), planId: IdSchema, percentOff: z.number().gt(0).lte(100), active: z.boolean().default(true) }),
+  ])
+  .superRefine((rule, ctx) => {
+    if (rule.kind === "PROMO" && rule.percentOff == null && rule.amountOffPaise == null) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "a promo needs either percentOff or amountOffPaise (ADM-2)",
+        path: ["percentOff"],
+      });
+    }
+  });
+export type NewPriceRuleInput = z.infer<typeof NewPriceRuleSchema>;

@@ -324,6 +324,21 @@ model PriceRule {
   @@index([zoneId])
 }
 
+/** Append-only record of every admin change to pricing/catalog config (ADM-2). */
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String
+  action     String
+  entityType String
+  entityId   String
+  before     Json?
+  after      Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
 // ---------------------------------------------------------------------------
 // Booking & job execution
 // ---------------------------------------------------------------------------

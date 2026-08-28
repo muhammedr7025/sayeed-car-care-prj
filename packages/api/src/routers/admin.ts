@@ -1,13 +1,26 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { ServiceCatalogItemSchema, AddOnSchema } from "@sayyed/types";
+import { ServiceCatalogItemSchema, AddOnSchema, NewPriceRuleSchema } from "@sayyed/types";
 import { router, adminProcedure } from "../trpc";
-import { assertRepos } from "../repos";
+import { assertRepos, type Repos } from "../repos";
 
 const NewServiceSchema = ServiceCatalogItemSchema.omit({ id: true, createdAt: true });
 const ServicePatchSchema = NewServiceSchema.partial();
 const NewAddOnSchema = AddOnSchema.omit({ id: true, createdAt: true });
 const AddOnPatchSchema = NewAddOnSchema.partial();
+
+/** Records every catalog/pricing change (ADM-2). */
+async function audit(
+  repos: Repos,
+  actorId: string,
+  action: string,
+  entityType: string,
+  entityId: string,
+  before: unknown,
+  after: unknown
+): Promise<void> {
+  await repos.audit.record({ actorId, action, entityType, entityId, before, after });
+}
 
 /**
  * Admin-only service-catalog CRUD (ADM-1). Every read/write goes straight
@@ -24,7 +37,9 @@ export const adminRouter = router({
 
   createService: adminProcedure.input(NewServiceSchema).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
-    return ctx.repos.catalog.createService(input);
+    const created = await ctx.repos.catalog.createService(input);
+    await audit(ctx.repos, ctx.principal.userId, "service.create", "ServiceCatalogItem", created.id, null, created);
+    return created;
   }),
 
   updateService: adminProcedure
@@ -33,7 +48,9 @@ export const adminRouter = router({
       assertRepos(ctx);
       const existing = await ctx.repos.catalog.getById(input.id);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
-      return ctx.repos.catalog.updateService(input.id, input.patch);
+      const updated = await ctx.repos.catalog.updateService(input.id, input.patch);
+      await audit(ctx.repos, ctx.principal.userId, "service.update", "ServiceCatalogItem", input.id, existing, updated);
+      return updated;
     }),
 
   catalogAddOns: adminProcedure.query(async ({ ctx }) => {
@@ -43,7 +60,9 @@ export const adminRouter = router({
 
   createAddOn: adminProcedure.input(NewAddOnSchema).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
-    return ctx.repos.catalog.createAddOn(input);
+    const created = await ctx.repos.catalog.createAddOn(input);
+    await audit(ctx.repos, ctx.principal.userId, "addOn.create", "AddOn", created.id, null, created);
+    return created;
   }),
 
   updateAddOn: adminProcedure
@@ -52,6 +71,39 @@ export const adminRouter = router({
       assertRepos(ctx);
       const [existing] = await ctx.repos.catalog.addOnsByIds([input.id]);
       if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "unknown add-on" });
-      return ctx.repos.catalog.updateAddOn(input.id, input.patch);
+      const updated = await ctx.repos.catalog.updateAddOn(input.id, input.patch);
+      await audit(ctx.repos, ctx.principal.userId, "addOn.update", "AddOn", input.id, existing, updated);
+      return updated;
+    }),
+
+  // --- ADM-2: dynamic pricing rules ---
+  priceRules: adminProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.priceRule.list();
+  }),
+
+  createPriceRule: adminProcedure.input(NewPriceRuleSchema).mutation(async ({ ctx, input }) => {
+    assertRepos(ctx);
+    const created = await ctx.repos.priceRule.create(input);
+    await audit(ctx.repos, ctx.principal.userId, "priceRule.create", "PriceRule", created.id, null, created);
+    return created;
+  }),
+
+  updatePriceRule: adminProcedure
+    .input(z.object({ id: z.string().min(1), patch: z.object({ active: z.boolean() }).partial() }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const before = (await ctx.repos.priceRule.list()).find((r) => r.id === input.id);
+      if (!before) throw new TRPCError({ code: "NOT_FOUND", message: "unknown price rule" });
+      const updated = await ctx.repos.priceRule.update(input.id, input.patch);
+      await audit(ctx.repos, ctx.principal.userId, "priceRule.update", "PriceRule", input.id, before, updated);
+      return updated;
+    }),
+
+  auditLog: adminProcedure
+    .input(z.object({ limit: z.number().int().positive().max(200).default(50) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      return ctx.repos.audit.listRecent(input.limit);
     }),
 });

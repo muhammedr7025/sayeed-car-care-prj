@@ -90,4 +90,54 @@ describe("admin catalog CRUD (ADM-1)", () => {
     await expect(caller("manager").api.admin.catalogServices()).rejects.toMatchObject({ code: "FORBIDDEN" });
     await expect(caller("customer").api.admin.createService(newServiceInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
+
+  it("writes an audit-log entry for every catalog/price change (ADM-2)", async () => {
+    const { api } = caller();
+    await api.admin.updateService({ id: "svc_1", patch: { durationMinutes: 200 } });
+    await api.admin.updateAddOn({ id: "ao_1", patch: { pricePaise: 60_000 } });
+
+    const log = await api.admin.auditLog({ limit: 10 });
+    expect(log.map((e) => e.action)).toEqual(["addOn.update", "service.update"]);
+    expect(log[1]!).toMatchObject({ entityType: "ServiceCatalogItem", entityId: "svc_1", actorId: "u_admin" });
+    expect((log[1]!.after as { durationMinutes: number }).durationMinutes).toBe(200);
+  });
+});
+
+describe("admin price rules (ADM-2)", () => {
+  it("creates a zone-surcharge rule and lists it", async () => {
+    const { api } = caller();
+    const rule = await api.admin.createPriceRule({ kind: "ZONE_SURCHARGE", zoneId: "z1", amountPaise: 5_000 });
+    expect(rule).toMatchObject({ kind: "ZONE_SURCHARGE", zoneId: "z1", amountPaise: 5_000, active: true });
+    expect((await api.admin.priceRules()).map((r) => r.id)).toEqual([rule.id]);
+  });
+
+  it("rejects a promo with neither percentOff nor amountOffPaise", async () => {
+    const { api } = caller();
+    await expect(
+      api.admin.createPriceRule({ kind: "PROMO", code: "EMPTY10", expiresAt: "2099-01-01T00:00:00Z" } as never)
+    ).rejects.toThrow();
+  });
+
+  it("accepts a promo with a percentOff and audit-logs it", async () => {
+    const { api } = caller();
+    const rule = await api.admin.createPriceRule({
+      kind: "PROMO",
+      code: "WELCOME10",
+      percentOff: 10,
+      expiresAt: "2099-01-01T00:00:00Z",
+    });
+    expect(rule).toMatchObject({ kind: "PROMO", code: "WELCOME10", percentOff: 10 });
+    const log = await api.admin.auditLog({ limit: 5 });
+    expect(log[0]!.action).toBe("priceRule.create");
+  });
+
+  it("deactivates a rule (the 'delete') and audit-logs the before/after", async () => {
+    const { api } = caller();
+    const rule = await api.admin.createPriceRule({ kind: "REFERRAL_CREDIT", amountPaise: 10_000 });
+    const updated = await api.admin.updatePriceRule({ id: rule.id, patch: { active: false } });
+    expect(updated.active).toBe(false);
+    const log = await api.admin.auditLog({ limit: 5 });
+    expect(log[0]!).toMatchObject({ action: "priceRule.update" });
+    expect((log[0]!.before as { active: boolean }).active).toBe(true);
+  });
 });
