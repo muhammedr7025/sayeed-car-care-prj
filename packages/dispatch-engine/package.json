@@ -13,5 +13,9 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@sayyed/geo": "workspace:*",
+    "@sayyed/types": "workspace:*"
   }
 }
