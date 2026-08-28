@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../lib/trpc";
 import { VehicleForm } from "../../components/garage/VehicleForm";
 import { VehicleList } from "../../components/garage/VehicleList";
+import { VehicleHistory } from "../../components/garage/VehicleHistory";
 import { browserHasher } from "../../lib/sha256";
 
 /** The connected garage view (PRD §8.1, VEH-1) — `/garage` renders this once
@@ -30,18 +31,28 @@ export function GarageClient() {
       {vehicles.isLoading ? <p role="status">Loading your vehicles…</p> : null}
       {vehicles.error ? <p role="alert">Could not load your vehicles. Please try again.</p> : null}
       {vehicles.data ? (
-        <VehicleList
-          vehicles={vehicles.data}
-          hasher={browserHasher}
-          onRemove={async (id) => {
-            await removeVehicle.mutateAsync({ id });
-            await vehicles.refetch();
-          }}
-          onAddPhoto={async (vehicleId, storageKey) => {
-            await addPhoto.mutateAsync({ vehicleId, storageKey });
-            await vehicles.refetch();
-          }}
-        />
+        <>
+          <VehicleList
+            vehicles={vehicles.data}
+            hasher={browserHasher}
+            onRemove={async (id) => {
+              await removeVehicle.mutateAsync({ id });
+              await vehicles.refetch();
+            }}
+            onAddPhoto={async (vehicleId, storageKey) => {
+              await addPhoto.mutateAsync({ vehicleId, storageKey });
+              await vehicles.refetch();
+            }}
+          />
+
+          {vehicles.data.map((vehicle) => (
+            <VehicleHistory
+              key={vehicle.id}
+              vehicleId={vehicle.id}
+              label={[vehicle.make, vehicle.model, vehicle.variant].filter(Boolean).join(" ")}
+            />
+          ))}
+        </>
       ) : null}
     </main>
   );
