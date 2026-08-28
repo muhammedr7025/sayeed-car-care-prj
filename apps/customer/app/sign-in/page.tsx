@@ -4,6 +4,7 @@ import { useRef } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { signIn } from "next-auth/react";
+import { Button } from "@sayyed/ui";
 import { useTRPC } from "../../lib/trpc";
 import { OtpSignIn } from "../../components/auth/OtpSignIn";
 
@@ -39,6 +40,11 @@ export default function SignInPage() {
           router.push("/");
         }}
       />
+
+      <p>Already have an account with an email on file?</p>
+      <Button type="button" variant="ghost" onClick={() => void signIn("google", { redirectTo: "/" })}>
+        Continue with Google
+      </Button>
     </main>
   );
 }

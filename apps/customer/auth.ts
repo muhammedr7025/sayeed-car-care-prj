@@ -1,8 +1,10 @@
 import NextAuth, { type Session } from "next-auth";
 import Credentials from "next-auth/providers/credentials";
+import Google from "next-auth/providers/google";
 import type { JWT } from "next-auth/jwt";
 import type { Role } from "@sayyed/types";
 import { authorizeVerifiedPhone } from "./lib/verified-phone-login";
+import { resolveGoogleAccountLink, type GoogleProfile } from "./lib/google-account-link";
 
 declare module "next-auth" {
   interface Session {
@@ -46,8 +48,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       credentials: { verifiedToken: { label: "Verified token", type: "text" } },
       authorize: (credentials) => authorizeVerifiedPhone(credentials),
     }),
+    // AUTH-4 — optional social login. Never a signup path: it only ever
+    // links to an existing phone-verified customer, matched by verified
+    // email (see `signIn` below). Rendered as a "Continue with Google"
+    // button; inert until GOOGLE_CLIENT_ID/SECRET are actually configured.
+    Google({
+      clientId: process.env["GOOGLE_CLIENT_ID"] ?? "",
+      clientSecret: process.env["GOOGLE_CLIENT_SECRET"] ?? "",
+    }),
   ],
   callbacks: {
+    async signIn({ user, account, profile }) {
+      if (account?.provider !== "google") return true;
+      const linked = await resolveGoogleAccountLink(profile as GoogleProfile | undefined);
+      if (!linked) return false;
+      // No adapter is configured (JWT strategy) — Auth.js passes this same
+      // `user` object straight through to the `jwt` callback below, so
+      // stamping our domain fields here is how `jwt` picks them up.
+      Object.assign(user, linked);
+      return true;
+    },
     jwt({ token, user }) {
       if (user) {
         token.userId = user.id;

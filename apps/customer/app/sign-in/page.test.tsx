@@ -107,4 +107,10 @@ describe("SignInPage", () => {
     expect(screen.queryByLabelText(/verification code/i)).toBeNull();
     expect(push).not.toHaveBeenCalled();
   });
+
+  it("offers a Google sign-in button (AUTH-4)", () => {
+    renderSignIn(() => ({}));
+    fireEvent.click(screen.getByRole("button", { name: /continue with google/i }));
+    expect(signIn).toHaveBeenCalledWith("google", { redirectTo: "/" });
+  });
 });
