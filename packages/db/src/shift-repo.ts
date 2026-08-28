@@ -45,5 +45,13 @@ export function createPrismaShiftRepo(prisma: PrismaClient): ShiftRepo {
         })
       );
     },
+    async workerIdsForHub(hubId) {
+      const rows = await prisma.shift.findMany({
+        where: { hubId },
+        distinct: ["workerId"],
+        select: { workerId: true },
+      });
+      return rows.map((r) => r.workerId);
+    },
   };
 }

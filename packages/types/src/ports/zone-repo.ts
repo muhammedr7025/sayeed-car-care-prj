@@ -5,6 +5,9 @@ export interface ZoneRecord {
   id: string;
   active: boolean;
   geofence: GeoPoint[];
+  /** The hub this zone dispatches from (MGR-2 roster). Optional for older
+   *  seed data / fixtures that predate hubs. */
+  hubId?: string;
 }
 
 export interface NewZone {

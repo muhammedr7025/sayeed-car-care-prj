@@ -441,6 +441,9 @@ export function createInMemoryShiftRepo(seed: ShiftCheckIn[] = []): ShiftRepo & 
       checkIns[index] = updated;
       return updated;
     },
+    async workerIdsForHub(hubId) {
+      return [...new Set(checkIns.filter((c) => c.hubId === hubId).map((c) => c.workerId))];
+    },
   };
 }
 

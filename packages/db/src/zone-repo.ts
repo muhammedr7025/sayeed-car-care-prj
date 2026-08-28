@@ -5,11 +5,12 @@ import type { PrismaClient } from "@prisma/client";
 export function createPrismaZoneRepo(prisma: PrismaClient): ZoneRepo {
   return {
     async list(): Promise<ZoneRecord[]> {
-      const rows = await prisma.zone.findMany({ select: { id: true, active: true, geofence: true } });
+      const rows = await prisma.zone.findMany({ select: { id: true, active: true, geofence: true, hubId: true } });
       return rows.map((row) => ({
         id: row.id,
         active: row.active,
         geofence: row.geofence as GeoPoint[],
+        hubId: row.hubId,
       }));
     },
     async create(input) {

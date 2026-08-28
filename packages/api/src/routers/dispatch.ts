@@ -33,6 +33,35 @@ async function assertIsWorker(repos: Repos, workerId: string) {
 
 export const dispatchRouter = router({
   /**
+   * The workers a manager can dispatch in a zone (MGR-2) — everyone who has
+   * had a shift at the zone's hub. Zone-scoped; returns id + name only, never
+   * a phone (non-negotiable #5).
+   */
+  zoneRoster: managerProcedure
+    .input(z.object({ zoneId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      try {
+        assertZoneAccess(ctx.principal, input.zoneId);
+      } catch (err) {
+        if (err instanceof AccessDeniedError) throw new TRPCError({ code: "FORBIDDEN", message: err.message });
+        throw err;
+      }
+      const zone = (await ctx.repos.zone.list()).find((z) => z.id === input.zoneId);
+      if (!zone?.hubId) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "zone has no hub configured" });
+      }
+
+      const workerIds = await ctx.repos.shift.workerIdsForHub(zone.hubId);
+      const roster: { workerId: string; fullName: string }[] = [];
+      for (const workerId of workerIds) {
+        const user = await ctx.repos.user.findById(workerId);
+        if (user && user.role === "worker") roster.push({ workerId, fullName: user.fullName });
+      }
+      return roster;
+    }),
+
+  /**
    * Manager assigns a worker to a CONFIRMED booking (MGR-2) — creates the
    * `Job` (status `ASSIGNED`) and moves the booking to `WORKER_ASSIGNED`.
    * A Manager override always wins over `@sayyed/dispatch-engine`'s

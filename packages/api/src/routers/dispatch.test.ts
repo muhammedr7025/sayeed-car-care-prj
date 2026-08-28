@@ -7,6 +7,8 @@ import {
   createInMemoryAddressRepo,
   createInMemoryUserRepo,
   createInMemoryJobRepo,
+  createInMemoryZoneRepo,
+  createInMemoryShiftRepo,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -145,5 +147,41 @@ describe("dispatch.reassign", () => {
     await expect(
       caller().api.dispatch.reassign({ bookingId: "bk_1", workerId: "u_worker" })
     ).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+});
+
+describe("dispatch.zoneRoster", () => {
+  function rosterCaller(opts: { managerZones?: string[] } = {}) {
+    return createCaller(
+      makeTestContext({
+        principal: { userId: MANAGER, role: "manager", zoneIds: opts.managerZones ?? [ZONE] },
+        repos: makeTestRepos({
+          zone: createInMemoryZoneRepo([{ id: ZONE, active: true, geofence: [], hubId: "hub_1" }]),
+          shift: createInMemoryShiftRepo([
+            {
+              id: "shift_1",
+              workerId: "u_worker",
+              hubId: "hub_1",
+              geo: { lat: 12.9, lng: 77.6 },
+              selfieStorageKey: "x",
+              checkedInAt: "2026-08-27T02:00:00Z",
+              createdAt: "2026-08-27T02:00:00Z",
+            },
+          ]),
+          user: createInMemoryUserRepo([worker]),
+        }),
+      })
+    );
+  }
+
+  it("lists the workers who've had a shift at the zone's hub", async () => {
+    const roster = await rosterCaller().dispatch.zoneRoster({ zoneId: ZONE });
+    expect(roster).toEqual([{ workerId: "u_worker", fullName: "Asha Rao" }]);
+  });
+
+  it("is FORBIDDEN for a zone outside the manager's own zones", async () => {
+    await expect(
+      rosterCaller({ managerZones: [OTHER_ZONE] }).dispatch.zoneRoster({ zoneId: ZONE })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
