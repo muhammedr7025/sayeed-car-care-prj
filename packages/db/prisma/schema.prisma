@@ -344,6 +344,7 @@ model Subscription {
   status            String
   currentPeriodEnd  DateTime
   creditsRemaining  Int
+  pausedAt          DateTime?
   createdAt         DateTime         @default(now())
 
   @@index([customerId])

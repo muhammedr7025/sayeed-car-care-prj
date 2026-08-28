@@ -32,6 +32,10 @@ export const SubscriptionSchema = z.object({
   status: SubscriptionStatusSchema,
   currentPeriodEnd: IsoDateTimeSchema,
   creditsRemaining: z.number().int().nonnegative(),
+  /** When the current pause began (SUB-4) — `null` unless `status` is
+   *  `PAUSED`. `resume` uses it to extend `currentPeriodEnd` by however long
+   *  the pause lasted, so a customer never loses paid-for days. */
+  pausedAt: IsoDateTimeSchema.nullable().default(null),
   createdAt: IsoDateTimeSchema,
 });
 export type Subscription = z.infer<typeof SubscriptionSchema>;

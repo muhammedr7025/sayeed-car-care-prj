@@ -1443,10 +1443,17 @@ export function createInMemorySubscriptionRepo(
         status: "ACTIVE",
         currentPeriodEnd: input.currentPeriodEnd,
         creditsRemaining: input.creditsRemaining,
+        pausedAt: null,
         createdAt: new Date().toISOString(),
       };
       subscriptions.push(created);
       return created;
+    },
+    async patch(id, patch) {
+      const index = subscriptions.findIndex((s) => s.id === id);
+      if (index === -1) throw new Error(`subscription ${id} not found`);
+      subscriptions[index] = { ...subscriptions[index], ...patch } as Subscription;
+      return subscriptions[index] as Subscription;
     },
   };
 }

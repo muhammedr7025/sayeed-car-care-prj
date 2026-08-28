@@ -10,6 +10,7 @@ function fromRow(row: PrismaSubscription): Subscription {
     status: row.status as SubscriptionStatus,
     currentPeriodEnd: row.currentPeriodEnd.toISOString(),
     creditsRemaining: row.creditsRemaining,
+    pausedAt: row.pausedAt ? row.pausedAt.toISOString() : null,
     createdAt: row.createdAt.toISOString(),
   };
 }
@@ -43,6 +44,20 @@ export function createPrismaSubscriptionRepo(prisma: PrismaClient): Subscription
             status: "ACTIVE",
             currentPeriodEnd: new Date(input.currentPeriodEnd),
             creditsRemaining: input.creditsRemaining,
+          },
+        }),
+      );
+    },
+    async patch(id, patch) {
+      return fromRow(
+        await prisma.subscription.update({
+          where: { id },
+          data: {
+            ...(patch.status !== undefined ? { status: patch.status } : {}),
+            ...(patch.currentPeriodEnd !== undefined ? { currentPeriodEnd: new Date(patch.currentPeriodEnd) } : {}),
+            ...(patch.creditsRemaining !== undefined ? { creditsRemaining: patch.creditsRemaining } : {}),
+            ...(patch.pausedAt !== undefined ? { pausedAt: patch.pausedAt ? new Date(patch.pausedAt) : null } : {}),
+            ...(patch.planId !== undefined ? { planId: patch.planId } : {}),
           },
         }),
       );

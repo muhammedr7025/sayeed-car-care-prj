@@ -1,0 +1,88 @@
+import { z } from "zod";
+import { TRPCError } from "@trpc/server";
+import { router, protectedProcedure } from "../trpc";
+import { assertRepos, type Repos } from "../repos";
+
+/** Loads a subscription and asserts the caller owns it (SUB-4). */
+async function assertOwnedSubscription(repos: Repos, subscriptionId: string, customerId: string) {
+  const sub = await repos.subscription.getById(subscriptionId);
+  if (!sub) throw new TRPCError({ code: "NOT_FOUND", message: "unknown subscription" });
+  if (sub.customerId !== customerId) throw new TRPCError({ code: "FORBIDDEN", message: "not your subscription" });
+  return sub;
+}
+
+export const subscriptionRouter = router({
+  /** ACTIVE -> PAUSED (SUB-4). Doesn't touch `currentPeriodEnd`/credits —
+   *  `resume` is what accounts for the paused time, on the way back. */
+  pause: protectedProcedure
+    .input(z.object({ subscriptionId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const sub = await assertOwnedSubscription(ctx.repos, input.subscriptionId, ctx.principal.userId);
+      if (sub.status !== "ACTIVE") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `cannot pause a ${sub.status} subscription` });
+      }
+      return ctx.repos.subscription.patch(sub.id, { status: "PAUSED", pausedAt: new Date(ctx.now()).toISOString() });
+    }),
+
+  /**
+   * PAUSED -> ACTIVE (SUB-4). "Resume picks the clock back up" (PRD §16) —
+   * `currentPeriodEnd` is pushed out by exactly how long the pause lasted,
+   * so a customer never loses days they already paid for.
+   */
+  resume: protectedProcedure
+    .input(z.object({ subscriptionId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const sub = await assertOwnedSubscription(ctx.repos, input.subscriptionId, ctx.principal.userId);
+      if (sub.status !== "PAUSED" || !sub.pausedAt) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `cannot resume a ${sub.status} subscription` });
+      }
+      const pausedForMs = ctx.now() - Date.parse(sub.pausedAt);
+      const extendedPeriodEnd = new Date(Date.parse(sub.currentPeriodEnd) + Math.max(0, pausedForMs)).toISOString();
+      return ctx.repos.subscription.patch(sub.id, {
+        status: "ACTIVE",
+        pausedAt: null,
+        currentPeriodEnd: extendedPeriodEnd,
+      });
+    }),
+
+  /** ACTIVE or PAUSED -> CANCELLED (SUB-4). Terminal — no more billing, ever. */
+  cancel: protectedProcedure
+    .input(z.object({ subscriptionId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const sub = await assertOwnedSubscription(ctx.repos, input.subscriptionId, ctx.principal.userId);
+      if (sub.status === "CANCELLED") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "subscription is already cancelled" });
+      }
+      return ctx.repos.subscription.patch(sub.id, { status: "CANCELLED", pausedAt: null });
+    }),
+
+  /**
+   * Switches an ACTIVE subscription to a different plan (SUB-4). Unused
+   * credits carry over, scaled by the ratio of the new plan's included
+   * credits to the old one's — a customer with 3 of 4 credits left moving to
+   * a plan with 8 included credits keeps 6, not 3 (rounded to the nearest
+   * whole credit).
+   */
+  upgrade: protectedProcedure
+    .input(z.object({ subscriptionId: z.string().min(1), newPlanId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const sub = await assertOwnedSubscription(ctx.repos, input.subscriptionId, ctx.principal.userId);
+      if (sub.status !== "ACTIVE") {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: `cannot upgrade a ${sub.status} subscription` });
+      }
+      const [oldPlan, newPlan] = await Promise.all([
+        ctx.repos.subscriptionPlan.getById(sub.planId),
+        ctx.repos.subscriptionPlan.getById(input.newPlanId),
+      ]);
+      if (!newPlan || !newPlan.active) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "unknown or retired plan" });
+      }
+      const oldCredits = oldPlan?.includedCredits ?? 1;
+      const proratedCredits = Math.round((sub.creditsRemaining * newPlan.includedCredits) / oldCredits);
+      return ctx.repos.subscription.patch(sub.id, { planId: newPlan.id, creditsRemaining: proratedCredits });
+    }),
+});
