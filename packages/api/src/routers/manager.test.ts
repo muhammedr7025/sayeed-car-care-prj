@@ -6,6 +6,8 @@ import {
   type ManagerDashboardBookingSeed,
   createInMemoryPerformanceRepo,
   createInMemoryReviewRepo,
+  createInMemoryZoneRepo,
+  createInMemoryShiftRepo,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -285,5 +287,101 @@ describe("manager.workerPerformance", () => {
     await expect(anon.manager.workerPerformance({ workerId: WORKER, ...RANGE })).rejects.toMatchObject({
       code: "FORBIDDEN",
     });
+  });
+});
+
+describe("manager.routePlan", () => {
+  function routeCaller(opts: {
+    seed?: ManagerDashboardBookingSeed[];
+    shifts?: Parameters<typeof createInMemoryShiftRepo>[0];
+    managerZones?: string[];
+  } = {}) {
+    return createCaller(
+      makeTestContext({
+        principal: { userId: MANAGER, role: "manager", zoneIds: opts.managerZones ?? [ZONE] },
+        repos: makeTestRepos({
+          managerDashboard: createInMemoryManagerDashboardRepo(opts.seed ?? []),
+          zone: createInMemoryZoneRepo([{ id: ZONE, active: true, geofence: [], hubId: "hub_1" }]),
+          shift: createInMemoryShiftRepo(opts.shifts ?? []),
+        }),
+        now: () => NOW,
+      })
+    );
+  }
+
+  const onShift = (workerId: string, geo: { lat: number; lng: number }) => ({
+    id: `shift_${workerId}`,
+    workerId,
+    hubId: "hub_1",
+    geo,
+    selfieStorageKey: "x",
+    checkedInAt: "2026-08-27T02:00:00Z",
+    createdAt: "2026-08-27T02:00:00Z",
+  });
+
+  it("clusters today's ASSIGNED jobs across on-shift workers in the zone", async () => {
+    const result = await routeCaller({
+      seed: [
+        booking({
+          bookingId: "b1",
+          jobId: "j1",
+          jobStatus: "ASSIGNED",
+          addressGeo: { lat: 12.9, lng: 77.6 },
+          durationMinutes: 60,
+        }),
+      ],
+      shifts: [onShift("u_worker", { lat: 12.9, lng: 77.6 })],
+    }).manager.routePlan({ zoneId: ZONE });
+
+    expect(result).toEqual([{ workerId: "u_worker", jobIds: ["j1"], totalDurationMinutes: 60 }]);
+  });
+
+  it("excludes jobs outside the requested date, in another zone, or not yet ASSIGNED", async () => {
+    const result = await routeCaller({
+      seed: [
+        booking({ bookingId: "b1", jobId: "j1", jobStatus: "IN_PROGRESS", addressGeo: { lat: 12.9, lng: 77.6 }, durationMinutes: 60 }),
+        booking({ bookingId: "b2", jobId: "j2", jobStatus: "ASSIGNED", zoneId: OTHER_ZONE, addressGeo: { lat: 12.9, lng: 77.6 }, durationMinutes: 60 }),
+        booking({
+          bookingId: "b3",
+          jobId: "j3",
+          jobStatus: "ASSIGNED",
+          slotStartsAt: "2026-08-28T09:00:00+05:30",
+          addressGeo: { lat: 12.9, lng: 77.6 },
+          durationMinutes: 60,
+        }),
+      ],
+      shifts: [onShift("u_worker", { lat: 12.9, lng: 77.6 })],
+    }).manager.routePlan({ zoneId: ZONE, date: "2026-08-27" });
+
+    expect(result).toEqual([{ workerId: "u_worker", jobIds: [], totalDurationMinutes: 0 }]);
+  });
+
+  it("excludes a worker who has no open shift today", async () => {
+    const result = await routeCaller({
+      seed: [
+        booking({ bookingId: "b1", jobId: "j1", jobStatus: "ASSIGNED", addressGeo: { lat: 12.9, lng: 77.6 }, durationMinutes: 60 }),
+      ],
+      shifts: [{ ...onShift("u_worker", { lat: 12.9, lng: 77.6 }), checkedOutAt: "2026-08-27T03:00:00Z" }],
+    }).manager.routePlan({ zoneId: ZONE });
+
+    expect(result).toEqual([]);
+  });
+
+  it("is PRECONDITION_FAILED when the zone has no hub configured", async () => {
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: MANAGER, role: "manager", zoneIds: [ZONE] },
+        repos: makeTestRepos({
+          zone: createInMemoryZoneRepo([{ id: ZONE, active: true, geofence: [] }]),
+        }),
+      })
+    );
+    await expect(api.manager.routePlan({ zoneId: ZONE })).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("is FORBIDDEN for a zone outside the manager's own zones", async () => {
+    await expect(
+      routeCaller({ managerZones: [OTHER_ZONE] }).manager.routePlan({ zoneId: ZONE })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

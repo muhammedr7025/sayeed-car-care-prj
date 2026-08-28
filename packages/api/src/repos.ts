@@ -40,6 +40,8 @@ import type {
   ManagerDashboardRepo,
   ZoneDashboardSnapshot,
   JobBoardCard,
+  RoutableJob,
+  GeoPoint,
   InvoiceRepo,
   Invoice,
   QcRepo,
@@ -767,6 +769,10 @@ export interface ManagerDashboardBookingSeed {
   workerId?: string;
   workerName?: string;
   vehicleMakeModel?: string;
+  /** Present once the booking's address is geocoded — needed for `listRoutableJobs` (RTE-2). */
+  addressGeo?: GeoPoint;
+  /** The service's planned duration — needed for `listRoutableJobs` (RTE-2). */
+  durationMinutes?: number;
 }
 
 /** In-memory `ManagerDashboardRepo` for tests and local dev. */
@@ -826,6 +832,18 @@ export function createInMemoryManagerDashboardRepo(
         });
       }
       return cards;
+    },
+    async listRoutableJobs({ zoneId, rangeStartIso, rangeEndIso }) {
+      const start = Date.parse(rangeStartIso);
+      const end = Date.parse(rangeEndIso);
+      const jobs: RoutableJob[] = [];
+      for (const b of seed) {
+        const slotMs = Date.parse(b.slotStartsAt);
+        if (b.zoneId !== zoneId || slotMs < start || slotMs >= end) continue;
+        if (b.jobStatus !== "ASSIGNED" || !b.jobId || !b.addressGeo || b.durationMinutes == null) continue;
+        jobs.push({ jobId: b.jobId, addressGeo: b.addressGeo, durationMinutes: b.durationMinutes });
+      }
+      return jobs;
     },
   };
 }

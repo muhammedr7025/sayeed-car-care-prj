@@ -1,4 +1,5 @@
 import type { JobStatus } from "../domain";
+import type { GeoPoint } from "../primitives";
 
 /**
  * A zone's operational snapshot for a manager (MGR-1; PRD §10.6). `manager`
@@ -43,9 +44,22 @@ export interface JobBoardCard {
   slotStartsAt: string;
 }
 
+/** One not-yet-started job a route plan (RTE-2) can still assign or
+ *  re-assign across on-shift workers. Only `ASSIGNED` jobs qualify — once a
+ *  worker is `EN_ROUTE` or further along, that job is already in motion and
+ *  isn't up for re-routing. */
+export interface RoutableJob {
+  jobId: string;
+  addressGeo: GeoPoint;
+  durationMinutes: number;
+}
+
 export interface ManagerDashboardRepo {
   getZoneDashboard(params: GetZoneDashboardParams): Promise<ZoneDashboardSnapshot>;
   /** Every job in `zoneId` whose booking's slot falls in
    *  `[rangeStartIso, rangeEndIso)`, one card per column (MGR-4). */
   listJobBoard(params: { zoneId: string; rangeStartIso: string; rangeEndIso: string }): Promise<JobBoardCard[]>;
+  /** `ASSIGNED` jobs in `zoneId` whose booking's slot falls in
+   *  `[rangeStartIso, rangeEndIso)` (RTE-2). */
+  listRoutableJobs(params: { zoneId: string; rangeStartIso: string; rangeEndIso: string }): Promise<RoutableJob[]>;
 }

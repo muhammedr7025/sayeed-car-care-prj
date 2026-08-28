@@ -81,4 +81,45 @@ describe("createPrismaManagerDashboardRepo", () => {
     const result = await createPrismaManagerDashboardRepo(prisma).getZoneDashboard(params);
     expect(result.openEscalations).toBe(0);
   });
+
+  describe("listRoutableJobs", () => {
+    it("queries only ASSIGNED jobs in the zone and slot range", async () => {
+      const findMany = vi.fn(async () => []);
+      const prisma = { booking: { findMany } } as unknown as PrismaClient;
+
+      await createPrismaManagerDashboardRepo(prisma).listRoutableJobs({
+        zoneId: params.zoneId,
+        rangeStartIso: params.rangeStartIso,
+        rangeEndIso: params.rangeEndIso,
+      });
+
+      expect(findMany).toHaveBeenCalledWith({
+        where: {
+          address: { zoneId: params.zoneId },
+          slotStartsAt: { gte: new Date(params.rangeStartIso), lt: new Date(params.rangeEndIso) },
+          job: { is: { status: "ASSIGNED" } },
+        },
+        select: {
+          address: { select: { lat: true, lng: true } },
+          serviceItem: { select: { durationMinutes: true } },
+          job: { select: { id: true } },
+        },
+      });
+    });
+
+    it("maps each row to a RoutableJob", async () => {
+      const findMany = vi.fn(async () => [
+        { address: { lat: 12.9, lng: 77.6 }, serviceItem: { durationMinutes: 60 }, job: { id: "j1" } },
+      ]);
+      const prisma = { booking: { findMany } } as unknown as PrismaClient;
+
+      const jobs = await createPrismaManagerDashboardRepo(prisma).listRoutableJobs({
+        zoneId: params.zoneId,
+        rangeStartIso: params.rangeStartIso,
+        rangeEndIso: params.rangeEndIso,
+      });
+
+      expect(jobs).toEqual([{ jobId: "j1", addressGeo: { lat: 12.9, lng: 77.6 }, durationMinutes: 60 }]);
+    });
+  });
 });

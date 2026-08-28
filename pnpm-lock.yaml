@@ -342,6 +342,9 @@ importers:
       '@sayyed/db':
         specifier: workspace:*
         version: link:../db
+      '@sayyed/dispatch-engine':
+        specifier: workspace:*
+        version: link:../dispatch-engine
       '@sayyed/geo':
         specifier: workspace:*
         version: link:../geo
