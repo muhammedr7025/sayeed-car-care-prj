@@ -11,5 +11,12 @@ import type { User } from "../entities/identity";
 export interface UserRepo {
   findByPhone(phone: string): Promise<User | null>;
   findById(id: string): Promise<User | null>;
+  findByEmail(email: string): Promise<User | null>;
   createCustomer(input: { phone: string; fullName?: string }): Promise<User>;
+  /** PROF-1 — self-service edit of the caller's own name / email. Passing
+   *  `email: null` clears it; omitting a field leaves it untouched. */
+  updateProfile(
+    id: string,
+    patch: { fullName?: string; email?: string | null },
+  ): Promise<User>;
 }

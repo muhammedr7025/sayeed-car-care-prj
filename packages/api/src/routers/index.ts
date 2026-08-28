@@ -19,6 +19,7 @@ import { qcRouter } from "./qc";
 import { adminRouter } from "./admin";
 import { additionalWorkRouter } from "./additional-work";
 import { reviewRouter } from "./review";
+import { profileRouter } from "./profile";
 
 export const appRouter = router({
   auth: authRouter,
@@ -41,6 +42,7 @@ export const appRouter = router({
   admin: adminRouter,
   additionalWork: additionalWorkRouter,
   review: reviewRouter,
+  profile: profileRouter,
 });
 
 export type AppRouter = typeof appRouter;

@@ -21,6 +21,12 @@ function makeUserRepo(seed: User[] = []): UserRepo & { created: unknown[] } {
     async findById() {
       return null;
     },
+    async findByEmail() {
+      return null;
+    },
+    async updateProfile() {
+      throw new Error("unexpected: staff portals do not edit profiles here");
+    },
     async createCustomer(input) {
       // Never expected to be called from the Manager Portal — no self-signup.
       created.push(input);

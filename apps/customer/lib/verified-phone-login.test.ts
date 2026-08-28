@@ -31,6 +31,12 @@ function makeUserRepo(): UserRepo & { created: { phone: string; fullName?: strin
     async findById() {
       return null;
     },
+    async findByEmail() {
+      return null;
+    },
+    async updateProfile() {
+      throw new Error("unexpected: sign-in flow does not edit profiles");
+    },
     async createCustomer(input) {
       created.push(input);
       const record = { ...user(input.phone), fullName: input.fullName ?? "New Customer" };

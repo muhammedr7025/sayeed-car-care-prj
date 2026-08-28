@@ -346,6 +346,23 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
     async findById(id) {
       return byId.get(id) ?? null;
     },
+    async findByEmail(email) {
+      for (const u of byId.values()) if (u.email === email) return u;
+      return null;
+    },
+    async updateProfile(id, patch) {
+      const current = byId.get(id);
+      if (!current) throw new Error(`no user ${id}`);
+      const next: User = { ...current };
+      if (patch.fullName !== undefined) next.fullName = patch.fullName;
+      if (patch.email !== undefined) {
+        if (patch.email === null) delete next.email;
+        else next.email = patch.email;
+      }
+      byId.set(id, next);
+      byPhone.set(next.phone, next);
+      return next;
+    },
     async createCustomer({ phone, fullName }) {
       counter += 1;
       const user: User = {

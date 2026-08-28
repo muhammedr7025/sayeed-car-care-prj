@@ -26,6 +26,21 @@ export function createPrismaUserRepo(prisma: PrismaClient): UserRepo {
       const row = await prisma.user.findUnique({ where: { id } });
       return row ? fromRow(row) : null;
     },
+    async findByEmail(email) {
+      const row = await prisma.user.findUnique({ where: { email } });
+      return row ? fromRow(row) : null;
+    },
+    async updateProfile(id, patch) {
+      return fromRow(
+        await prisma.user.update({
+          where: { id },
+          data: {
+            ...(patch.fullName !== undefined ? { fullName: patch.fullName } : {}),
+            ...(patch.email !== undefined ? { email: patch.email } : {}),
+          },
+        })
+      );
+    },
     async createCustomer({ phone, fullName }) {
       return fromRow(
         await prisma.user.create({

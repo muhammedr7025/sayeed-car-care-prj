@@ -131,7 +131,7 @@ model User {
   role      Role
   fullName  String
   phone     String   @unique
-  email     String?
+  email     String?  @unique
   zoneIds   String[]
   verified  Boolean  @default(false)
   createdAt DateTime @default(now())
