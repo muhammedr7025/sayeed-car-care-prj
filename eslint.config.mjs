@@ -12,6 +12,7 @@ export default ts.config(
       "**/node_modules/**",
       "**/next-env.d.ts",
       "**/tailwind-preset.cjs",
+      "**/public/sw.js",
     ],
   },
   js.configs.recommended,

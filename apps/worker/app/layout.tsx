@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import "@sayyed/ui/styles.css";
 import "./globals.css";
 import { Providers } from "../lib/providers";
+import { RegisterServiceWorker } from "../lib/register-sw";
 import { auth } from "../auth";
 
 export const metadata = {
@@ -24,6 +25,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="en" data-theme="dark">
       <body>
+        <RegisterServiceWorker />
         <Providers session={session}>{children}</Providers>
       </body>
     </html>
