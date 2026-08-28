@@ -92,5 +92,12 @@
   "checklist.optionalSuffix": "(ಐಚ್ಛಿಕ)",
   "checklist.markComplete": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಳಿಸಿ",
   "checklist.completing": "ಪೂರ್ಣಗೊಳ್ಳುತ್ತಿದೆ…",
-  "checklist.completedMessage": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಂಡಿದೆ"
+  "checklist.completedMessage": "ಪರಿಶೀಲನಾ ಪಟ್ಟಿ ಪೂರ್ಣಗೊಂಡಿದೆ",
+  "consumable.title": "ಬಳಸಿದ ಸಾಮಗ್ರಿಗಳು",
+  "consumable.item": "ವಸ್ತು",
+  "consumable.quantity": "ಪ್ರಮಾಣ",
+  "consumable.log": "ಬಳಕೆ ದಾಖಲಿಸಿ",
+  "consumable.logged": "ಇಲ್ಲಿಯವರೆಗೆ ದಾಖಲಾಗಿದೆ",
+  "consumable.loadError": "ಸಾಮಗ್ರಿ ಬಳಕೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "consumable.logError": "ಆ ಬಳಕೆಯನ್ನು ದಾಖಲಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
 }

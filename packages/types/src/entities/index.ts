@@ -6,3 +6,4 @@ export * from "./billing";
 export * from "./shift";
 export * from "./review";
 export * from "./tip";
+export * from "./consumable";

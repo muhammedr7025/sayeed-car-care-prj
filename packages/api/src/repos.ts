@@ -61,7 +61,13 @@ import type {
   NotificationChannel,
   TipRepo,
   Tip,
+  ConsumableRepo,
+  ConsumableUsageEntry,
+  ConsumableItem,
+  RestockAlert,
 } from "@sayyed/types";
+import { RESTOCK_THRESHOLDS } from "@sayyed/types";
+
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
 export interface Repos {
@@ -89,6 +95,7 @@ export interface Repos {
   additionalWork: AdditionalWorkRepo;
   review: ReviewRepo;
   tip: TipRepo;
+  consumable: ConsumableRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1022,6 +1029,48 @@ export function createInMemoryTipRepo(seed: Tip[] = []): TipRepo & { tips: Tip[]
       };
       tips.push(tip);
       return tip;
+    },
+  };
+}
+
+/** In-memory `ConsumableRepo` for tests and local dev (WKR-2). `jobZones` maps
+ *  `jobId -> zoneId` — a Prisma repo resolves that via Job -> Booking ->
+ *  Address.zoneId live; a fixture just states it up front. */
+export function createInMemoryConsumableRepo(
+  seed: ConsumableUsageEntry[] = [],
+  jobZones: Record<string, string> = {},
+): ConsumableRepo & { entries: ConsumableUsageEntry[] } {
+  const entries = [...seed];
+  let counter = seed.length;
+  return {
+    entries,
+    async logUsage({ jobId, item, quantity }) {
+      counter += 1;
+      const entry: ConsumableUsageEntry = {
+        id: `cu_${counter}`,
+        jobId,
+        item,
+        quantity,
+        loggedAt: new Date().toISOString(),
+      };
+      entries.push(entry);
+      return entry;
+    },
+    async forJob(jobId) {
+      return entries.filter((e) => e.jobId === jobId);
+    },
+    async usageSummaryForZone({ zoneId, fromIso, toIso }) {
+      const totals = new Map<ConsumableItem, number>();
+      for (const e of entries) {
+        if (jobZones[e.jobId] !== zoneId) continue;
+        if (e.loggedAt < fromIso || e.loggedAt >= toIso) continue;
+        totals.set(e.item, (totals.get(e.item) ?? 0) + e.quantity);
+      }
+      const alerts: RestockAlert[] = [];
+      for (const [item, totalQuantity] of totals) {
+        alerts.push({ item, totalQuantity, restockNeeded: totalQuantity >= RESTOCK_THRESHOLDS[item] });
+      }
+      return alerts.sort((a, b) => b.totalQuantity - a.totalQuantity);
     },
   };
 }

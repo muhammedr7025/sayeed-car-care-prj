@@ -92,5 +92,12 @@
   "job.signOffError": "Could not complete sign-off. Please try again.",
   "job.signOffComplete": "Signed off",
   "job.completingJob": "Completing…",
-  "job.completeError": "Could not complete the job yet."
+  "job.completeError": "Could not complete the job yet.",
+  "consumable.title": "Consumables used",
+  "consumable.item": "Item",
+  "consumable.quantity": "Quantity",
+  "consumable.log": "Log usage",
+  "consumable.logged": "Logged so far",
+  "consumable.loadError": "Could not load consumable usage. Please try again.",
+  "consumable.logError": "Could not log that usage. Please try again."
 }

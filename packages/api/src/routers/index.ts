@@ -21,6 +21,7 @@ import { additionalWorkRouter } from "./additional-work";
 import { reviewRouter } from "./review";
 import { profileRouter } from "./profile";
 import { tipRouter } from "./tip";
+import { consumableRouter } from "./consumable";
 
 export const appRouter = router({
   auth: authRouter,
@@ -45,6 +46,7 @@ export const appRouter = router({
   review: reviewRouter,
   profile: profileRouter,
   tip: tipRouter,
+  consumable: consumableRouter,
 });
 
 export type AppRouter = typeof appRouter;

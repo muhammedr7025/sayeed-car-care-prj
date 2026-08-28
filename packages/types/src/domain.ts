@@ -108,3 +108,25 @@ export type PaymentMode = (typeof PAYMENT_MODES)[number];
  *  amount, tracked as its own line, never part of the service total or the GST
  *  invoice. */
 export const MAX_TIP_PAISE = 200_000;
+
+/** Consumables a worker logs against a job (WKR-2, inventory-light). */
+export const CONSUMABLE_ITEMS = [
+  "MICROFIBER_CLOTH",
+  "SHAMPOO_ML",
+  "WAX_ML",
+  "INTERIOR_CLEANER_ML",
+  "TIRE_SHINE_ML",
+] as const;
+export type ConsumableItem = (typeof CONSUMABLE_ITEMS)[number];
+
+/** Cumulative usage of an item within a manager's lookback window at or above
+ *  this triggers a restock alert (WKR-2). Deliberately per-item, not a single
+ *  global number — a wipe cloth and a bottle of wax deplete at very different
+ *  rates. */
+export const RESTOCK_THRESHOLDS: Record<ConsumableItem, number> = {
+  MICROFIBER_CLOTH: 50,
+  SHAMPOO_ML: 5_000,
+  WAX_ML: 3_000,
+  INTERIOR_CLEANER_ML: 4_000,
+  TIRE_SHINE_ML: 2_000,
+};

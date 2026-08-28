@@ -28,6 +28,7 @@ import {
   createPrismaTipRepo,
   createPrismaHistoryRepo,
   createPrismaNotificationRepo,
+  createPrismaConsumableRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -79,6 +80,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     tip: createPrismaTipRepo(prisma),
     history: createPrismaHistoryRepo(prisma),
     notification: createPrismaNotificationRepo(prisma),
+    consumable: createPrismaConsumableRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

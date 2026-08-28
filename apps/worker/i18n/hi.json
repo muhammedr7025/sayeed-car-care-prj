@@ -92,5 +92,12 @@
   "checklist.optionalSuffix": "(वैकल्पिक)",
   "checklist.markComplete": "चेकलिस्ट पूर्ण करें",
   "checklist.completing": "पूर्ण हो रहा है…",
-  "checklist.completedMessage": "चेकलिस्ट पूर्ण हुई"
+  "checklist.completedMessage": "चेकलिस्ट पूर्ण हुई",
+  "consumable.title": "इस्तेमाल की गई सामग्री",
+  "consumable.item": "वस्तु",
+  "consumable.quantity": "मात्रा",
+  "consumable.log": "उपयोग दर्ज करें",
+  "consumable.logged": "अब तक दर्ज",
+  "consumable.loadError": "सामग्री उपयोग लोड नहीं हो सका। कृपया फिर से कोशिश करें।",
+  "consumable.logError": "वह उपयोग दर्ज नहीं हो सका। कृपया फिर से कोशिश करें।"
 }

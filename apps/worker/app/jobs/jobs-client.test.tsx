@@ -188,6 +188,7 @@ describe("JobsClient", () => {
         expect(input).toEqual({ jobId: "job_1" });
         return { completion: { id: "c_1", jobId: "job_1", templateId: "tpl_1", completedStepKeys: ["exterior_foam_wash"] }, durationMinutes: 33 };
       }
+      if (path === "consumable.forJob") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -225,6 +226,7 @@ describe("JobsClient", () => {
         completeCalled = true;
         return { id: "job_1", bookingId: "bk_1", workerId: "u_worker", status: "COMPLETED", addressGeo: { lat: 1, lng: 2 }, addressLine: "x", serviceItemId: "svc_1", startedAt: "2026-08-27T10:00:00Z", durationMinutes: 30, signedOffAt: "2026-08-27T05:10:00Z" };
       }
+      if (path === "consumable.forJob") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 

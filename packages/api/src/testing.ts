@@ -26,6 +26,7 @@ import {
   createInMemoryAdditionalWorkRepo,
   createInMemoryReviewRepo,
   createInMemoryTipRepo,
+  createInMemoryConsumableRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
 } from "./repos";
@@ -57,6 +58,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     additionalWork: createInMemoryAdditionalWorkRepo(),
     review: createInMemoryReviewRepo(),
     tip: createInMemoryTipRepo(),
+    consumable: createInMemoryConsumableRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),

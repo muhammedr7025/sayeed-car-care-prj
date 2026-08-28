@@ -430,10 +430,25 @@ model Job {
   checklistCompletion    ChecklistCompletion?
   additionalWorkRequests AdditionalWorkRequest[]
   coachingNotes          CoachingNote[]
+  consumableUsage        ConsumableUsage[]
 
   @@index([workerId])
   @@index([status])
   @@index([qcFlagged])
+}
+
+// Consumable usage logged per job (WKR-2, inventory-light) — feeds a manager's
+// per-zone restock alerts (joined through Job -> Booking -> Address.zoneId).
+model ConsumableUsage {
+  id       String   @id @default(cuid())
+  jobId    String
+  job      Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  item     String
+  quantity Int
+  loggedAt DateTime @default(now())
+
+  @@index([jobId])
+  @@index([loggedAt])
 }
 
 /** A manager's coaching note on a worker, tied to the job that prompted it (MGR-3). */

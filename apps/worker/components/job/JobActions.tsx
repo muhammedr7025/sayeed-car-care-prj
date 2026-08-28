@@ -7,6 +7,7 @@ import { getTranslations } from "@/i18n";
 import type { Geolocator, GeoPoint } from "../../lib/geolocation";
 import type { Hasher } from "../../lib/sha256";
 import { ChecklistPanel, type ChecklistApi } from "./ChecklistPanel";
+import { ConsumablePanel, type ConsumableApi } from "./ConsumablePanel";
 import { HandoverPanel, type HandoverApi } from "./HandoverPanel";
 
 export interface JobActionsApi {
@@ -45,6 +46,9 @@ export interface JobActionsProps {
   /** Only needed once the job reaches `IN_PROGRESS`/`ADDITIONAL_WORK`
    *  (JOB-5) — after-photos, sign-off, and "Complete job". */
   handoverApi?: HandoverApi;
+  /** Only needed once the job reaches `IN_PROGRESS`/`ADDITIONAL_WORK`
+   *  (WKR-2) — the consumable-usage log. */
+  consumableApi?: ConsumableApi;
 }
 
 /**
@@ -64,6 +68,7 @@ export function JobActions({
   startedAt,
   checklistApi,
   handoverApi,
+  consumableApi,
 }: JobActionsProps) {
   const t = getTranslations();
   const [busy, setBusy] = useState(false);
@@ -183,6 +188,10 @@ export function JobActions({
 
       {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && startedAt && checklistApi ? (
         <ChecklistPanel startedAt={startedAt} api={checklistApi} />
+      ) : null}
+
+      {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && consumableApi ? (
+        <ConsumablePanel api={consumableApi} />
       ) : null}
 
       {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && handoverApi ? (

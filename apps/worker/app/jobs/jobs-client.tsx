@@ -27,6 +27,7 @@ export function JobsClient() {
   const startWork = useMutation(trpc.job.startWork.mutationOptions());
   const toggleChecklistStep = useMutation(trpc.checklist.toggleStep.mutationOptions());
   const completeChecklist = useMutation(trpc.checklist.complete.mutationOptions());
+  const logConsumableUsage = useMutation(trpc.consumable.logUsage.mutationOptions());
   const uploadAfterPhoto = useMutation(trpc.job.uploadAfterPhoto.mutationOptions());
   const requestSignOffOtp = useMutation(trpc.job.requestSignOffOtp.mutationOptions());
   const signOff = useMutation(trpc.job.signOff.mutationOptions());
@@ -134,6 +135,11 @@ export function JobsClient() {
                       queryClient.fetchQuery(trpc.checklist.getForJob.queryOptions({ jobId: jobCard.jobId })),
                     toggleStep: (args) => toggleChecklistStep.mutateAsync({ jobId: jobCard.jobId, ...args }),
                     complete: () => completeChecklist.mutateAsync({ jobId: jobCard.jobId }),
+                  }}
+                  consumableApi={{
+                    forJob: () =>
+                      queryClient.fetchQuery(trpc.consumable.forJob.queryOptions({ jobId: jobCard.jobId })),
+                    logUsage: (args) => logConsumableUsage.mutateAsync({ jobId: jobCard.jobId, ...args }),
                   }}
                   handoverApi={{
                     uploadAfterPhoto: (args) => uploadAfterPhoto.mutateAsync({ jobId: jobCard.jobId, ...args }),
