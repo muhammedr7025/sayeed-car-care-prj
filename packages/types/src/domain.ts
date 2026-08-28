@@ -141,3 +141,8 @@ export const WALLET_REASONS = [
   "ADMIN_ADJUSTMENT",
 ] as const;
 export type WalletReason = (typeof WALLET_REASONS)[number];
+
+/** Wallet credit each party receives on a successful referral redemption
+ *  (REF-2), in paise — ₹200 each. Flat for Phase 2; admin-configurable is a
+ *  documented follow-up, not a Phase 2 requirement. */
+export const REFERRAL_CREDIT_PAISE = 200_00;

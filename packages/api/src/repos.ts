@@ -72,6 +72,10 @@ import type {
   WalletRepo,
   WalletLedgerEntry,
   WalletLedgerInput,
+  ReferralRepo,
+  ReferralCode,
+  ReferralRedemption,
+  NewReferralRedemption,
 } from "@sayyed/types";
 import { RESTOCK_THRESHOLDS, InsufficientWalletBalanceError } from "@sayyed/types";
 
@@ -105,6 +109,7 @@ export interface Repos {
   consumable: ConsumableRepo;
   upsell: UpsellRepo;
   wallet: WalletRepo;
+  referral: ReferralRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1212,6 +1217,59 @@ export function createInMemoryWalletRepo(
         throw new InsufficientWalletBalanceError(input.customerId, available, requested);
       }
       return write(input, -requested);
+    },
+  };
+}
+
+/** In-memory `ReferralRepo` for tests and local dev (REF-1/2). */
+export function createInMemoryReferralRepo(
+  codes: ReferralCode[] = [],
+  redemptions: ReferralRedemption[] = [],
+): ReferralRepo & { codes: ReferralCode[]; redemptions: ReferralRedemption[] } {
+  let codeCounter = codes.length;
+  let redemptionCounter = redemptions.length;
+
+  return {
+    codes,
+    redemptions,
+    async getOrCreateForCustomer(customerId, generateCode) {
+      const existing = codes.find((c) => c.customerId === customerId);
+      if (existing) return existing;
+
+      let code = generateCode();
+      while (codes.some((c) => c.code === code)) code = generateCode();
+
+      codeCounter += 1;
+      const created: ReferralCode = {
+        id: `refc_${codeCounter}`,
+        customerId,
+        code,
+        createdAt: new Date().toISOString(),
+      };
+      codes.push(created);
+      return created;
+    },
+    async findByCode(code) {
+      return codes.find((c) => c.code === code) ?? null;
+    },
+    async hasRedeemed(customerId) {
+      return redemptions.some((r) => r.referredCustomerId === customerId);
+    },
+    async recordRedemption(input: NewReferralRedemption) {
+      if (redemptions.some((r) => r.referredCustomerId === input.referredCustomerId)) {
+        throw new Error(`${input.referredCustomerId} has already redeemed a referral code`);
+      }
+      redemptionCounter += 1;
+      const redemption: ReferralRedemption = {
+        id: `refr_${redemptionCounter}`,
+        ...input,
+        createdAt: new Date().toISOString(),
+      };
+      redemptions.push(redemption);
+      return redemption;
+    },
+    async redemptionsForReferrer(customerId) {
+      return redemptions.filter((r) => r.referrerCustomerId === customerId);
     },
   };
 }

@@ -145,6 +145,7 @@ model User {
   shifts              Shift[]
   coachingNotes       CoachingNote[] @relation("WorkerCoachingNotes")
   walletLedgerEntries WalletLedgerEntry[]
+  referralCode        ReferralCode?
 }
 
 model Vehicle {
@@ -589,6 +590,33 @@ model WalletLedgerEntry {
   createdAt   DateTime @default(now())
 
   @@index([customerId])
+}
+
+// One referral code per customer (REF-1), generated on first request.
+model ReferralCode {
+  id         String   @id @default(cuid())
+  customerId String   @unique
+  customer   User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  code       String   @unique
+  createdAt  DateTime @default(now())
+
+  redemptions ReferralRedemption[]
+}
+
+// One row per successful redemption (REF-2). `referredCustomerId` is unique —
+// an account can be the *referred* party at most once ever, the fraud guard
+// against redeeming multiple codes for repeat credits.
+model ReferralRedemption {
+  id                  String       @id @default(cuid())
+  codeId              String
+  code                ReferralCode @relation(fields: [codeId], references: [id])
+  referrerCustomerId  String
+  referredCustomerId  String       @unique
+  referrerCreditPaise Int
+  referredCreditPaise Int
+  createdAt           DateTime     @default(now())
+
+  @@index([referrerCustomerId])
 }
 
 model Invoice {

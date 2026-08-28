@@ -8,3 +8,4 @@ export * from "./review";
 export * from "./tip";
 export * from "./consumable";
 export * from "./wallet";
+export * from "./referral";

@@ -23,6 +23,7 @@ import { profileRouter } from "./profile";
 import { tipRouter } from "./tip";
 import { consumableRouter } from "./consumable";
 import { walletRouter } from "./wallet";
+import { referralRouter } from "./referral";
 
 export const appRouter = router({
   auth: authRouter,
@@ -49,6 +50,7 @@ export const appRouter = router({
   tip: tipRouter,
   consumable: consumableRouter,
   wallet: walletRouter,
+  referral: referralRouter,
 });
 
 export type AppRouter = typeof appRouter;
