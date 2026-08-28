@@ -31,3 +31,4 @@ if (process.env.NODE_ENV !== "production") {
   globalForPrisma.sayyedPrisma = prisma;
 }
 export { createPrismaInvoiceRepo } from "./invoice-repo";
+export { createPrismaQcRepo } from "./qc-repo";

@@ -16,3 +16,4 @@ export * from "./photo-repo";
 export * from "./checklist-repo";
 export * from "./manager-dashboard-repo";
 export * from "./invoice-repo";
+export * from "./qc-repo";

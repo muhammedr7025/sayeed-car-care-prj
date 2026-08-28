@@ -41,6 +41,9 @@ import type {
   ZoneDashboardSnapshot,
   InvoiceRepo,
   Invoice,
+  QcRepo,
+  QcFlagReason,
+  CoachingNote,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -62,6 +65,7 @@ export interface Repos {
   checklist: ChecklistRepo;
   managerDashboard: ManagerDashboardRepo;
   invoice: InvoiceRepo;
+  qc: QcRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -626,6 +630,70 @@ export function createInMemoryInvoiceRepo(seed: Invoice[] = []): InvoiceRepo & {
       if (idx === -1) invoices.push(stored);
       else invoices[idx] = stored;
       return stored;
+    },
+  };
+}
+
+/** In-memory `QcRepo` seed — one flagged (or not) job with its review-relevant facts. */
+export interface QcJobSeed {
+  jobId: string;
+  bookingId: string;
+  zoneId: string;
+  workerId: string | null;
+  status: JobStatus;
+  flagged: boolean;
+  flagReason: QcFlagReason;
+  reviewedAt: string | null;
+  beforePhotoUrls: string[];
+  afterPhotoUrls: string[];
+  checklistComplete: boolean;
+}
+
+/** In-memory `QcRepo` for tests and local dev. */
+export function createInMemoryQcRepo(
+  jobs: QcJobSeed[] = [],
+  notes: CoachingNote[] = []
+): QcRepo & { jobs: QcJobSeed[]; notes: CoachingNote[] } {
+  const store = [...jobs];
+  const noteStore = [...notes];
+  let counter = notes.length;
+  return {
+    jobs: store,
+    notes: noteStore,
+    async listFlaggedForZone(zoneId) {
+      return store
+        .filter((j) => j.zoneId === zoneId && j.flagged && j.reviewedAt === null)
+        .map((j) => ({
+          jobId: j.jobId,
+          bookingId: j.bookingId,
+          workerId: j.workerId,
+          status: j.status,
+          flagReason: j.flagReason,
+          beforePhotoUrls: j.beforePhotoUrls,
+          afterPhotoUrls: j.afterPhotoUrls,
+          checklistComplete: j.checklistComplete,
+          reviewedAt: j.reviewedAt,
+        }));
+    },
+    async flag(jobId, reason) {
+      const job = store.find((j) => j.jobId === jobId);
+      if (job) {
+        job.flagged = true;
+        job.flagReason = reason;
+      }
+    },
+    async markReviewed(jobId, atIso) {
+      const job = store.find((j) => j.jobId === jobId);
+      if (job) job.reviewedAt = atIso;
+    },
+    async addCoachingNote(input) {
+      counter += 1;
+      const note: CoachingNote = { ...input, id: `note_${counter}`, createdAt: new Date().toISOString() };
+      noteStore.push(note);
+      return note;
+    },
+    async listCoachingNotes(workerId) {
+      return noteStore.filter((n) => n.workerId === workerId);
     },
   };
 }

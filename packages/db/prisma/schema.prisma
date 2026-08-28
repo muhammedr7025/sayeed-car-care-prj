@@ -143,6 +143,7 @@ model User {
   hubsManaged         Hub[]
   approvedWorkRequests AdditionalWorkRequest[]
   shifts              Shift[]
+  coachingNotes       CoachingNote[] @relation("WorkerCoachingNotes")
 }
 
 model Vehicle {
@@ -379,13 +380,33 @@ model Job {
   signOffMethod         SignOffMethod?
   signOffStorageKey     String?
   signedOffAt           DateTime?
+  // QC review queue (MGR-3). `qcFlagReason`: RANDOM_SAMPLE | LOW_RATING | COMPLAINT | MANUAL.
+  qcFlagged             Boolean   @default(false)
+  qcFlagReason          String?
+  qcReviewedAt          DateTime?
 
   photos                 PhotoAsset[]
   checklistCompletion    ChecklistCompletion?
   additionalWorkRequests AdditionalWorkRequest[]
+  coachingNotes          CoachingNote[]
 
   @@index([workerId])
   @@index([status])
+  @@index([qcFlagged])
+}
+
+/** A manager's coaching note on a worker, tied to the job that prompted it (MGR-3). */
+model CoachingNote {
+  id        String   @id @default(cuid())
+  workerId  String
+  worker    User     @relation("WorkerCoachingNotes", fields: [workerId], references: [id])
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  managerId String
+  note      String
+  createdAt DateTime @default(now())
+
+  @@index([workerId])
 }
 
 model ChecklistTemplate {
