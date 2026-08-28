@@ -286,4 +286,119 @@ describe("BookingFlow", () => {
       expect(screen.getByLabelText(/promo code/i)).toBeInTheDocument();
     });
   });
+
+  describe("wallet balance (WAL-5)", () => {
+    async function reachReview(api: BookingFlowApi, walletBalancePaise = 0) {
+      render(
+        <BookingFlow
+          services={[service]}
+          addOns={[engineBay]}
+          vehicleId="veh_1"
+          addressId="addr_1"
+          api={api}
+          walletBalancePaise={walletBalancePaise}
+        />
+      );
+      chooseServiceAndDate();
+      fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+      await screen.findByRole("button", { name: /confirm booking/i });
+    }
+
+    it("hides the wallet control when the balance is zero", async () => {
+      await reachReview(makeApi(), 0);
+      expect(screen.queryByRole("checkbox", { name: /use wallet balance/i })).not.toBeInTheDocument();
+    });
+
+    it("shows the balance and re-quotes with walletApplyPaise once applied", async () => {
+      const api = makeApi({
+        createDraft: vi
+          .fn()
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          })
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [{ code: "WALLET_CREDIT", label: "Wallet credit", amountPaise: -15_000 }],
+              totalPaise: 365_000,
+              traceId: "pt_y",
+            },
+          }),
+      });
+      await reachReview(api, 15_000);
+
+      expect(screen.getByText(/wallet balance.*₹\s?150/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("checkbox", { name: /use wallet balance/i }));
+
+      await waitFor(() =>
+        expect(api.createDraft).toHaveBeenLastCalledWith(expect.objectContaining({ walletApplyPaise: 15_000 }))
+      );
+      expect(await screen.findByText(/₹\s?3,650/)).toBeInTheDocument();
+    });
+
+    it("un-checking removes the wallet credit from the next re-quote", async () => {
+      const api = makeApi({
+        createDraft: vi
+          .fn()
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          })
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [{ code: "WALLET_CREDIT", label: "Wallet credit", amountPaise: -15_000 }],
+              totalPaise: 365_000,
+              traceId: "pt_y",
+            },
+          })
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_z",
+            },
+          }),
+      });
+      await reachReview(api, 15_000);
+
+      fireEvent.click(screen.getByRole("checkbox", { name: /use wallet balance/i }));
+      await waitFor(() =>
+        expect(api.createDraft).toHaveBeenLastCalledWith(expect.objectContaining({ walletApplyPaise: 15_000 }))
+      );
+
+      fireEvent.click(screen.getByRole("checkbox", { name: /use wallet balance/i }));
+      await waitFor(() => expect(api.createDraft).toHaveBeenCalledTimes(3));
+      const mockCreateDraft = api.createDraft as ReturnType<typeof vi.fn>;
+      const lastArgs = mockCreateDraft.mock.calls[2]?.[0];
+      expect(lastArgs).not.toHaveProperty("walletApplyPaise");
+    });
+  });
 });

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Button } from "@sayyed/ui";
+import { Button, formatPaiseINR } from "@sayyed/ui";
 import type { AddOn } from "@sayyed/types";
 import type { PricingBreakdown } from "@sayyed/pricing-engine";
 import { ServiceCard } from "../catalog/ServiceCard";
@@ -24,6 +24,7 @@ export interface BookingFlowApi {
     addOnIds: string[];
     slotStartsAt: string;
     promoCode?: string;
+    walletApplyPaise?: number;
   }) => Promise<DraftResult>;
   confirm: (args: { bookingId: string; paymentMode?: "PAY_NOW" | "PAY_AFTER" }) => Promise<{ status: string }>;
 }
@@ -43,6 +44,9 @@ export interface BookingFlowProps {
    *  (PAY-3). Off by default — a zone only offers this once an admin
    *  enables it (ADM-2), and nothing exposes that flag to the client yet. */
   payAfterAvailable?: boolean;
+  /** The customer's current wallet balance in paise (WAL-5). The apply
+   *  control is hidden entirely when this is 0 — nothing to offer. */
+  walletBalancePaise?: number;
 }
 
 type Step = "catalog" | "slot" | "review" | "confirmed";
@@ -58,6 +62,7 @@ export function BookingFlow({
   api,
   onConfirmed,
   payAfterAvailable = false,
+  walletBalancePaise = 0,
 }: BookingFlowProps) {
   const [step, setStep] = useState<Step>("catalog");
   const [paymentMode, setPaymentMode] = useState<"PAY_NOW" | "PAY_AFTER">("PAY_NOW");
@@ -73,6 +78,7 @@ export function BookingFlow({
   const [appliedPromoCode, setAppliedPromoCode] = useState<string | null>(null);
   const [promoError, setPromoError] = useState<string | null>(null);
   const [applyingPromo, setApplyingPromo] = useState(false);
+  const [walletApplied, setWalletApplied] = useState(false);
 
   const selectedService = services.find((s) => s.id === serviceId) ?? null;
 
@@ -113,13 +119,48 @@ export function BookingFlow({
     try {
       const trimmed = promoCode.trim();
       setDraft(
-        await api.createDraft({ vehicleId, addressId, serviceId, addOnIds, slotStartsAt, promoCode: trimmed })
+        await api.createDraft({
+          vehicleId,
+          addressId,
+          serviceId,
+          addOnIds,
+          slotStartsAt,
+          promoCode: trimmed,
+          ...(walletApplied ? { walletApplyPaise: walletBalancePaise } : {}),
+        })
       );
       setAppliedPromoCode(trimmed);
     } catch (err) {
       setPromoError(err instanceof Error ? err.message : "Could not apply that promo code.");
     } finally {
       setApplyingPromo(false);
+    }
+  }
+
+  /** Applies or removes the wallet credit and re-quotes (WAL-5). The applied
+   *  promo, if any, carries forward — this only toggles the wallet line. */
+  async function handleToggleWallet() {
+    if (!serviceId || !slotStartsAt || busy) return;
+    const nextApplied = !walletApplied;
+    setBusy(true);
+    setError(null);
+    try {
+      setDraft(
+        await api.createDraft({
+          vehicleId,
+          addressId,
+          serviceId,
+          addOnIds,
+          slotStartsAt,
+          ...(appliedPromoCode ? { promoCode: appliedPromoCode } : {}),
+          ...(nextApplied ? { walletApplyPaise: walletBalancePaise } : {}),
+        })
+      );
+      setWalletApplied(nextApplied);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not apply your wallet balance. Please try again.");
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -215,6 +256,21 @@ export function BookingFlow({
             </form>
           )}
           {promoError ? <p role="alert">{promoError}</p> : null}
+
+          {walletBalancePaise > 0 ? (
+            <p>
+              Wallet balance: {formatPaiseINR(walletBalancePaise)}
+              <label>
+                <input
+                  type="checkbox"
+                  checked={walletApplied}
+                  disabled={busy}
+                  onChange={handleToggleWallet}
+                />
+                Use wallet balance
+              </label>
+            </p>
+          ) : null}
 
           {payAfterAvailable ? (
             <fieldset>

@@ -27,6 +27,9 @@ export function BookClient() {
   const addresses = useQuery(trpc.address.list.queryOptions());
   const services = useQuery(trpc.catalog.list.queryOptions({}));
   const addOns = useQuery(trpc.catalog.addOns.queryOptions());
+  // WAL-5 — supplementary; not part of the blocking `loading`/`loadError`
+  // gate below, so a slow or failed wallet lookup never stalls booking.
+  const wallet = useQuery(trpc.wallet.balance.queryOptions());
 
   const createAddress = useMutation(trpc.address.create.mutationOptions());
   const createDraft = useMutation(trpc.booking.createDraft.mutationOptions());
@@ -135,6 +138,7 @@ export function BookClient() {
           vehicleId={vehicleId}
           addressId={addressId}
           onConfirmed={handleConfirmed}
+          walletBalancePaise={wallet.data?.balancePaise ?? 0}
           api={{
             fetchSlots: ({ serviceId, date }) =>
               queryClient.fetchQuery(
