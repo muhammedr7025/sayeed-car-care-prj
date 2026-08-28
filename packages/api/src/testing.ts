@@ -32,6 +32,8 @@ import {
   createInMemoryReferralRepo,
   createInMemoryPerformanceRepo,
   createInMemoryInventoryRepo,
+  createInMemorySubscriptionPlanRepo,
+  createInMemorySubscriptionRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
 } from "./repos";
@@ -69,6 +71,8 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     referral: createInMemoryReferralRepo(),
     performance: createInMemoryPerformanceRepo(),
     inventory: createInMemoryInventoryRepo(),
+    subscriptionPlan: createInMemorySubscriptionPlanRepo(),
+    subscription: createInMemorySubscriptionRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),

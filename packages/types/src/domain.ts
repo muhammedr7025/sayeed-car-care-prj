@@ -151,3 +151,13 @@ export const PUNCTUALITY_GRACE_MINUTES = 15;
  *  (REF-2), in paise — ₹200 each. Flat for Phase 2; admin-configurable is a
  *  documented follow-up, not a Phase 2 requirement. */
 export const REFERRAL_CREDIT_PAISE = 200_00;
+
+/** Subscription billing cadence (SUB-1, PRD §8.5). */
+export const SUBSCRIPTION_CADENCES = ["MONTHLY", "QUARTERLY"] as const;
+export type SubscriptionCadence = (typeof SUBSCRIPTION_CADENCES)[number];
+
+/** Subscription lifecycle status (SUB-2). `PAUSED` is a distinct state from
+ *  `CANCELLED` on purpose (PRD §16) — pausing doesn't consume the billing
+ *  clock or credits, cancelling ends the subscription for good. */
+export const SUBSCRIPTION_STATUSES = ["ACTIVE", "PAUSED", "CANCELLED"] as const;
+export type SubscriptionStatus = (typeof SUBSCRIPTION_STATUSES)[number];

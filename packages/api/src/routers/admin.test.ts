@@ -423,3 +423,53 @@ describe("ADM-3: upsell catalog", () => {
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });
+
+describe("SUB-1: subscription plan catalog", () => {
+  async function planCaller(role: "admin" | "manager" = "admin") {
+    const { createInMemorySubscriptionPlanRepo, createInMemoryAuditRepo } = await import("../repos");
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const audit = createInMemoryAuditRepo();
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role, zoneIds: [] },
+        repos: makeTestRepos({ subscriptionPlan, audit }),
+      })
+    );
+    return { api, subscriptionPlan, audit };
+  }
+
+  it("creates a plan and audits it", async () => {
+    const { api, audit } = await planCaller();
+    const created = await api.admin.createSubscriptionPlan({
+      name: "Monthly Shine",
+      cadence: "MONTHLY",
+      includedCredits: 2,
+      pricePaise: 999_00,
+      active: true,
+    });
+    expect(created).toMatchObject({ name: "Monthly Shine", cadence: "MONTHLY", includedCredits: 2 });
+    expect((await audit.listRecent(10)).map((e) => e.action)).toEqual(["subscriptionPlan.create"]);
+  });
+
+  it("lists every plan, active or retired", async () => {
+    const { api } = await planCaller();
+    await api.admin.createSubscriptionPlan({ name: "A", cadence: "MONTHLY", includedCredits: 1, pricePaise: 500_00, active: true });
+    const retired = await api.admin.createSubscriptionPlan({ name: "B", cadence: "QUARTERLY", includedCredits: 4, pricePaise: 2500_00, active: true });
+    await api.admin.updateSubscriptionPlan({ id: retired.id, patch: { active: false } });
+    expect((await api.admin.subscriptionPlans()).map((p) => p.name)).toEqual(["A", "B"]);
+  });
+
+  it("is NOT_FOUND for an unknown plan", async () => {
+    const { api } = await planCaller();
+    await expect(api.admin.updateSubscriptionPlan({ id: "nope", patch: { active: false } })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("is FORBIDDEN for a manager token", async () => {
+    const { api } = await planCaller("manager");
+    await expect(
+      api.admin.createSubscriptionPlan({ name: "A", cadence: "MONTHLY", includedCredits: 1, pricePaise: 500_00, active: true })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});

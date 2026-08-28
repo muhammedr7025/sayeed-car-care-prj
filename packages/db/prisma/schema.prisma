@@ -146,6 +146,7 @@ model User {
   coachingNotes       CoachingNote[] @relation("WorkerCoachingNotes")
   walletLedgerEntries WalletLedgerEntry[]
   referralCode        ReferralCode?
+  subscriptions       Subscription[]
 }
 
 model Vehicle {
@@ -318,6 +319,35 @@ model UpsellItem {
   createdAt      DateTime @default(now())
 
   additionalWorkRequests AdditionalWorkRequest[]
+}
+
+// Admin-defined subscription plan (SUB-1, Phase 2).
+model SubscriptionPlan {
+  id              String   @id @default(cuid())
+  name            String
+  cadence         String
+  includedCredits Int
+  pricePaise      Int
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now())
+
+  subscriptions Subscription[]
+}
+
+// A customer's subscription to a plan (SUB-2).
+model Subscription {
+  id                String           @id @default(cuid())
+  customerId        String
+  customer          User             @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  planId            String
+  plan              SubscriptionPlan @relation(fields: [planId], references: [id])
+  status            String
+  currentPeriodEnd  DateTime
+  creditsRemaining  Int
+  createdAt         DateTime         @default(now())
+
+  @@index([customerId])
+  @@index([status])
 }
 
 // Single-table representation of the PriceRule discriminated union

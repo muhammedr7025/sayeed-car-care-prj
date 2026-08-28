@@ -80,12 +80,18 @@ import type {
   AdditionalWorkStatus,
   InventoryRepo,
   InventoryStockLevel,
+  SubscriptionPlanRepo,
+  SubscriptionPlan,
+  NewSubscriptionPlan,
+  SubscriptionRepo,
+  Subscription,
 } from "@sayyed/types";
 import {
   RESTOCK_THRESHOLDS,
   InsufficientWalletBalanceError,
   PUNCTUALITY_GRACE_MINUTES,
   InsufficientStockError,
+  ActiveSubscriptionExistsError,
 } from "@sayyed/types";
 
 
@@ -121,6 +127,8 @@ export interface Repos {
   referral: ReferralRepo;
   performance: PerformanceRepo;
   inventory: InventoryRepo;
+  subscriptionPlan: SubscriptionPlanRepo;
+  subscription: SubscriptionRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1372,6 +1380,72 @@ export function createInMemoryInventoryRepo(seed: InventoryStockLevel[] = []): I
       }
       const created: InventoryStockLevel = { hubId, item, quantityOnHand: quantity };
       levels.push(created);
+      return created;
+    },
+  };
+}
+
+/** In-memory `SubscriptionPlanRepo` for tests and local dev (SUB-1). */
+export function createInMemorySubscriptionPlanRepo(
+  seed: SubscriptionPlan[] = [],
+): SubscriptionPlanRepo & { plans: SubscriptionPlan[] } {
+  const plans = [...seed];
+  let counter = seed.length;
+  return {
+    plans,
+    async listActive() {
+      return plans.filter((p) => p.active);
+    },
+    async listAll() {
+      return plans;
+    },
+    async getById(id) {
+      return plans.find((p) => p.id === id) ?? null;
+    },
+    async create(plan: NewSubscriptionPlan) {
+      counter += 1;
+      const created: SubscriptionPlan = { ...plan, id: `plan_${counter}`, createdAt: new Date().toISOString() };
+      plans.push(created);
+      return created;
+    },
+    async update(id, patch) {
+      const index = plans.findIndex((p) => p.id === id);
+      if (index === -1) throw new Error(`subscription plan ${id} not found`);
+      plans[index] = { ...plans[index], ...patch } as SubscriptionPlan;
+      return plans[index] as SubscriptionPlan;
+    },
+  };
+}
+
+/** In-memory `SubscriptionRepo` for tests and local dev (SUB-2). */
+export function createInMemorySubscriptionRepo(
+  seed: Subscription[] = [],
+): SubscriptionRepo & { subscriptions: Subscription[] } {
+  const subscriptions = [...seed];
+  let counter = seed.length;
+  return {
+    subscriptions,
+    async getActiveForCustomer(customerId) {
+      return subscriptions.find((s) => s.customerId === customerId && s.status === "ACTIVE") ?? null;
+    },
+    async getById(id) {
+      return subscriptions.find((s) => s.id === id) ?? null;
+    },
+    async create(input) {
+      if (subscriptions.some((s) => s.customerId === input.customerId && s.status === "ACTIVE")) {
+        throw new ActiveSubscriptionExistsError(input.customerId);
+      }
+      counter += 1;
+      const created: Subscription = {
+        id: `sub_${counter}`,
+        customerId: input.customerId,
+        planId: input.planId,
+        status: "ACTIVE",
+        currentPeriodEnd: input.currentPeriodEnd,
+        creditsRemaining: input.creditsRemaining,
+        createdAt: new Date().toISOString(),
+      };
+      subscriptions.push(created);
       return created;
     },
   };

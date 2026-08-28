@@ -8,6 +8,7 @@ import {
   SocietySchema,
   PhoneE164Schema,
   NewUpsellItemSchema,
+  NewSubscriptionPlanSchema,
 } from "@sayyed/types";
 import { router, adminProcedure, superAdminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
@@ -301,6 +302,49 @@ export const adminRouter = router({
 
       const updated = await ctx.repos.upsell.update(input.id, input.patch);
       await audit(ctx.repos, ctx.principal.userId, "upsellItem.update", "UpsellItem", input.id, existing, updated);
+      return updated;
+    }),
+
+  // --- SUB-1: subscription plan catalog ---
+
+  subscriptionPlans: adminProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.subscriptionPlan.listAll();
+  }),
+
+  createSubscriptionPlan: adminProcedure.input(NewSubscriptionPlanSchema).mutation(async ({ ctx, input }) => {
+    assertRepos(ctx);
+    const created = await ctx.repos.subscriptionPlan.create(input);
+    await audit(ctx.repos, ctx.principal.userId, "subscriptionPlan.create", "SubscriptionPlan", created.id, null, created);
+    return created;
+  }),
+
+  updateSubscriptionPlan: adminProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        patch: z.object({
+          name: z.string().min(1).optional(),
+          includedCredits: z.number().int().positive().optional(),
+          pricePaise: z.number().int().nonnegative().optional(),
+          active: z.boolean().optional(),
+        }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const existing = await ctx.repos.subscriptionPlan.getById(input.id);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "unknown subscription plan" });
+      const updated = await ctx.repos.subscriptionPlan.update(input.id, input.patch);
+      await audit(
+        ctx.repos,
+        ctx.principal.userId,
+        "subscriptionPlan.update",
+        "SubscriptionPlan",
+        input.id,
+        existing,
+        updated
+      );
       return updated;
     }),
 });
