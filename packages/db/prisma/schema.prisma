@@ -339,6 +339,20 @@ model AuditLog {
   @@index([createdAt])
 }
 
+/** One customer review per completed booking (RATE-1). */
+model Review {
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  workerId   String?
+  customerId String
+  rating     Int
+  tags       String[]
+  comment    String?
+  createdAt  DateTime @default(now())
+
+  @@index([workerId])
+}
+
 // ---------------------------------------------------------------------------
 // Booking & job execution
 // ---------------------------------------------------------------------------

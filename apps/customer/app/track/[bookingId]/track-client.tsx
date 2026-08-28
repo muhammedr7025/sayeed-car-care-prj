@@ -4,6 +4,7 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../../lib/trpc";
 import { BookingTracker } from "../../../components/tracking/BookingTracker";
 import { AdditionalWorkCard } from "../../../components/tracking/AdditionalWorkCard";
+import { ReviewForm } from "../../../components/tracking/ReviewForm";
 
 /** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
  *  additional-work requests every 15s so the screen stays live without a
@@ -19,6 +20,8 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
     refetchInterval: 15_000,
   });
   const respond = useMutation(trpc.additionalWork.respond.mutationOptions());
+  const submitReview = useMutation(trpc.review.submit.mutationOptions());
+  const reviewQuery = useQuery(trpc.review.forBooking.queryOptions({ bookingId }));
 
   if (query.isLoading) {
     return (
@@ -57,6 +60,15 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
         beforePhotoUrls={query.data.beforePhotoUrls}
         afterPhotoUrls={query.data.afterPhotoUrls}
       />
+
+      {query.data.booking.status === "COMPLETED" && reviewQuery.data === null ? (
+        <ReviewForm
+          onSubmit={async (input) => {
+            await submitReview.mutateAsync({ bookingId, ...input });
+            await reviewQuery.refetch();
+          }}
+        />
+      ) : null}
     </main>
   );
 }

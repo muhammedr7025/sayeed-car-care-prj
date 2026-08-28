@@ -57,6 +57,7 @@ describe("TrackClient", () => {
         return { booking, jobStatus: null };
       }
       if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -68,6 +69,7 @@ describe("TrackClient", () => {
     renderTrack((path) => {
       if (path === "booking.get") return { booking, jobStatus: "EN_ROUTE" };
       if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -92,6 +94,7 @@ describe("TrackClient", () => {
         };
       }
       if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -103,6 +106,7 @@ describe("TrackClient", () => {
     let responded = false;
     renderTrack((path, input) => {
       if (path === "booking.get") return { booking, jobStatus: "ADDITIONAL_WORK" };
+      if (path === "review.forBooking") return null;
       if (path === "additionalWork.forBooking") {
         return responded
           ? []

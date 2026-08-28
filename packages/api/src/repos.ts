@@ -52,6 +52,8 @@ import type {
   RevenueBucket,
   AdditionalWorkRepo,
   AdditionalWorkRequest,
+  ReviewRepo,
+  Review,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -78,6 +80,7 @@ export interface Repos {
   audit: AuditRepo;
   adminReports: AdminReportsRepo;
   additionalWork: AdditionalWorkRepo;
+  review: ReviewRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -925,6 +928,44 @@ export function createInMemoryAdditionalWorkRepo(
         }
       }
       return n;
+    },
+  };
+}
+
+/** In-memory `ReviewRepo` for tests and local dev. */
+export function createInMemoryReviewRepo(seed: Review[] = []): ReviewRepo & { reviews: Review[] } {
+  const reviews = [...seed];
+  let counter = seed.length;
+  return {
+    reviews,
+    async getByBooking(bookingId) {
+      return reviews.find((r) => r.bookingId === bookingId) ?? null;
+    },
+    async create(input) {
+      counter += 1;
+      const review: Review = {
+        id: `rev_${counter}`,
+        bookingId: input.bookingId,
+        workerId: input.workerId,
+        customerId: input.customerId,
+        rating: input.rating,
+        tags: input.tags,
+        ...(input.comment ? { comment: input.comment } : {}),
+        createdAt: new Date().toISOString(),
+      };
+      reviews.push(review);
+      return review;
+    },
+    async workerSummary(workerId) {
+      const mine = reviews.filter((r) => r.workerId === workerId);
+      const tagCounts: Record<string, number> = {};
+      for (const r of mine) for (const t of r.tags) tagCounts[t] = (tagCounts[t] ?? 0) + 1;
+      return {
+        workerId,
+        reviewCount: mine.length,
+        averageRating: mine.length ? mine.reduce((s, r) => s + r.rating, 0) / mine.length : 0,
+        tagCounts,
+      };
     },
   };
 }

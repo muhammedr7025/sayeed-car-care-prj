@@ -97,7 +97,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
 | HIST-1 ⬜ | Per-vehicle service history timeline + "next service due" | BOOK-1, INV-2 | api+ui | aggregation query; cadence-based reminder logic unit-tested |
-| RATE-1 ⬜ | `review.submit` (one per completed booking) + tags | BOOK-1 | api+db+ui | duplicate submission rejected; rating aggregates onto the worker profile |
+| RATE-1 ✅ | `review.submit` (one per completed booking) + tags | BOOK-1 | api+db+ui | done — new `Review` model + `ReviewSchema` (1–5 rating, 8 `REVIEW_TAGS`, optional comment). `ReviewRepo` (in-memory + Prisma): `getByBooking` / `create` / `workerSummary` (avg rating + per-tag counts). `review.submit` — customer-owns-booking, booking must be COMPLETED, **one per booking** (`bookingId` unique → CONFLICT on a repeat), stamps `workerId` from the job. **A rating ≤ 2 auto-flags the job for the QC queue** (`qc.flag(jobId, "LOW_RATING")`) — this wires MGR-3's "low rating" flag source. `review.forBooking` (customer) + `review.workerSummary` (manager-only, for the coaching profile). Customer Portal: `ReviewForm` (star radiogroup + tag chips + optional comment) shown on `/track/[bookingId]` once the booking is COMPLETED and unreviewed. 8 review-router + 4 `ReviewForm` tests. |
 | NOTIF-1 ⬜ | Notification triggers wired to the booking state machine (confirm + completion for MVP; rest stubbed) | INF-6 | api | each trigger fires **exactly once** per state transition (idempotency test); WhatsApp + email for MVP, SMS/push stubbed but trigger-tested |
 
 ---
