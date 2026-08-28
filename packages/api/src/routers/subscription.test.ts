@@ -193,7 +193,7 @@ describe("subscription.subscribe", () => {
       active: true,
     });
     const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
-    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate, charge: vi.fn(async () => ({ chargeId: "charge_1" })) } });
 
     const sub = await customer.subscription.subscribe({ planId: plan.id });
 
@@ -219,7 +219,7 @@ describe("subscription.subscribe", () => {
       active: true,
     });
     const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
-    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate, charge: vi.fn(async () => ({ chargeId: "charge_1" })) } });
 
     const sub = await customer.subscription.subscribe({ planId: plan.id });
     expect(sub.currentPeriodEnd).toBe(new Date(Date.parse("2026-12-01T00:00:00Z")).toISOString());
@@ -239,7 +239,7 @@ describe("subscription.subscribe", () => {
     const subscriptionPlan = createInMemorySubscriptionPlanRepo();
     const retired = await subscriptionPlan.create({ name: "Old", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: false });
     const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
-    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate, charge: vi.fn(async () => ({ chargeId: "charge_1" })) } });
 
     await expect(customer.subscription.subscribe({ planId: "nope" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
     await expect(customer.subscription.subscribe({ planId: retired.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
@@ -252,7 +252,7 @@ describe("subscription.subscribe", () => {
     const subscription = createInMemorySubscriptionRepo();
     await subscription.create({ customerId: CUSTOMER, planId: plan.id, currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 1 });
     const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
-    const { customer } = callers({ subscription, subscriptionPlan, subscriptionPayments: { setupMandate } });
+    const { customer } = callers({ subscription, subscriptionPlan, subscriptionPayments: { setupMandate, charge: vi.fn(async () => ({ chargeId: "charge_1" })) } });
 
     await expect(customer.subscription.subscribe({ planId: plan.id })).rejects.toMatchObject({ code: "CONFLICT" });
     expect(setupMandate).not.toHaveBeenCalled();
@@ -264,7 +264,7 @@ describe("subscription.subscribe", () => {
     const setupMandate = vi.fn(async () => {
       throw new Error("mandate setup failed");
     });
-    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate, charge: vi.fn(async () => ({ chargeId: "charge_1" })) } });
 
     await expect(customer.subscription.subscribe({ planId: plan.id })).rejects.toMatchObject({ code: "BAD_GATEWAY" });
     expect(await subscription.getActiveForCustomer(CUSTOMER)).toBeNull();

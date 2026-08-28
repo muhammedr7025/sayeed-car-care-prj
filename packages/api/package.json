@@ -15,7 +15,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "reminders:send": "tsx scripts/send-reminders.ts"
+    "reminders:send": "tsx scripts/send-reminders.ts",
+    "renewals:run": "tsx scripts/renew-subscriptions.ts"
   },
   "dependencies": {
     "@sayyed/auth": "workspace:*",

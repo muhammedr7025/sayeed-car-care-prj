@@ -52,8 +52,8 @@ export interface InvoiceDelivery {
 }
 
 /** Sets up billing for a new subscription (SUB-3) — a UPI Autopay mandate via
- *  Razorpay Subscriptions in production (INF2-3). The real charge/renewal call
- *  is a separate concern (SUB-6); this port only covers the initial mandate. */
+ *  Razorpay Subscriptions in production (INF2-3) — and charges an existing
+ *  mandate on renewal (SUB-6). */
 export interface SubscriptionPaymentPort {
   setupMandate: (args: {
     customerId: string;
@@ -61,6 +61,10 @@ export interface SubscriptionPaymentPort {
     amountPaise: number;
     cadence: string;
   }) => Promise<{ mandateId: string }>;
+  /** Charges the customer's standing mandate for one billing period (SUB-6).
+   *  Throws on failure — the caller must not advance `currentPeriodEnd` or
+   *  reset credits unless this resolves. */
+  charge: (args: { customerId: string; planId: string; amountPaise: number }) => Promise<{ chargeId: string }>;
 }
 
 /** Sends a customer notification for a business event (NOTIF-1). Real
