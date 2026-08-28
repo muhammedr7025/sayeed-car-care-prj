@@ -25,6 +25,7 @@ import {
   createPrismaAdminReportsRepo,
   createPrismaAdditionalWorkRepo,
   createPrismaReviewRepo,
+  createPrismaTipRepo,
   createPrismaHistoryRepo,
   createPrismaNotificationRepo,
 } from "@sayyed/db";
@@ -75,6 +76,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     adminReports: createPrismaAdminReportsRepo(prisma),
     additionalWork: createPrismaAdditionalWorkRepo(prisma),
     review: createPrismaReviewRepo(prisma),
+    tip: createPrismaTipRepo(prisma),
     history: createPrismaHistoryRepo(prisma),
     notification: createPrismaNotificationRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),

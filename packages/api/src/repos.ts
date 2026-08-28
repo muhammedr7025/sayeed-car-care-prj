@@ -59,6 +59,8 @@ import type {
   NotificationRepo,
   NotificationEvent,
   NotificationChannel,
+  TipRepo,
+  Tip,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -86,6 +88,7 @@ export interface Repos {
   adminReports: AdminReportsRepo;
   additionalWork: AdditionalWorkRepo;
   review: ReviewRepo;
+  tip: TipRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -990,6 +993,32 @@ export function createInMemoryReviewRepo(seed: Review[] = []): ReviewRepo & { re
         averageRating: mine.length ? mine.reduce((s, r) => s + r.rating, 0) / mine.length : 0,
         tagCounts,
       };
+    },
+  };
+}
+
+/** In-memory `TipRepo` for tests and local dev (TIP-1). */
+export function createInMemoryTipRepo(seed: Tip[] = []): TipRepo & { tips: Tip[] } {
+  const tips = [...seed];
+  let counter = seed.length;
+  return {
+    tips,
+    async getByBookingId(bookingId) {
+      return tips.find((t) => t.bookingId === bookingId) ?? null;
+    },
+    async record({ bookingId, amountPaise }) {
+      if (tips.some((t) => t.bookingId === bookingId)) {
+        throw new Error(`a tip already exists for booking ${bookingId}`);
+      }
+      counter += 1;
+      const tip: Tip = {
+        id: `tip_${counter}`,
+        bookingId,
+        amountPaise,
+        createdAt: new Date().toISOString(),
+      };
+      tips.push(tip);
+      return tip;
     },
   };
 }

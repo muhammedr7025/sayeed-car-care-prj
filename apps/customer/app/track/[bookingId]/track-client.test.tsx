@@ -135,4 +135,32 @@ describe("TrackClient", () => {
     fireEvent.click(screen.getByRole("button", { name: /approve ₹1,800/i }));
     await waitFor(() => expect(responded).toBe(true));
   });
+
+  it("offers a tip once the booking is COMPLETED and records it (TIP-1)", async () => {
+    let tipped = false;
+    renderTrack((path, input) => {
+      if (path === "booking.get") return { booking: { ...booking, status: "COMPLETED" }, jobStatus: "COMPLETED" };
+      if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return { id: "rev_1" };
+      if (path === "tip.forBooking") {
+        return tipped
+          ? { tip: { id: "tip_1", bookingId: "bk_1", amountPaise: 380_00 }, presets: [380_00], maxPaise: 200_000 }
+          : { tip: null, presets: [380_00, 570_00, 760_00], maxPaise: 200_000 };
+      }
+      if (path === "tip.add") {
+        expect(input).toEqual({ bookingId: "bk_1", amountPaise: 570_00 });
+        tipped = true;
+        return { recorded: true, tip: { id: "tip_1", bookingId: "bk_1", amountPaise: 570_00 } };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    fireEvent.click(await screen.findByRole("button", { name: "₹570" }));
+    fireEvent.click(screen.getByRole("button", { name: /add ₹570 tip/i }));
+    await waitFor(() => expect(tipped).toBe(true));
+    // once the tip is recorded, the parent stops rendering the prompt
+    await waitFor(() =>
+      expect(screen.queryByRole("button", { name: /add ₹570 tip/i })).not.toBeInTheDocument(),
+    );
+  });
 });

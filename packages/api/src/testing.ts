@@ -25,6 +25,7 @@ import {
   createInMemoryAdminReportsRepo,
   createInMemoryAdditionalWorkRepo,
   createInMemoryReviewRepo,
+  createInMemoryTipRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
 } from "./repos";
@@ -55,6 +56,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     adminReports: createInMemoryAdminReportsRepo(),
     additionalWork: createInMemoryAdditionalWorkRepo(),
     review: createInMemoryReviewRepo(),
+    tip: createInMemoryTipRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),

@@ -5,6 +5,7 @@ import { useTRPC } from "../../../lib/trpc";
 import { BookingTracker } from "../../../components/tracking/BookingTracker";
 import { AdditionalWorkCard } from "../../../components/tracking/AdditionalWorkCard";
 import { ReviewForm } from "../../../components/tracking/ReviewForm";
+import { TipPrompt } from "../../../components/tracking/TipPrompt";
 
 /** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
  *  additional-work requests every 15s so the screen stays live without a
@@ -22,6 +23,12 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
   const respond = useMutation(trpc.additionalWork.respond.mutationOptions());
   const submitReview = useMutation(trpc.review.submit.mutationOptions());
   const reviewQuery = useQuery(trpc.review.forBooking.queryOptions({ bookingId }));
+  const completed = query.data?.booking.status === "COMPLETED";
+  const tipQuery = useQuery({
+    ...trpc.tip.forBooking.queryOptions({ bookingId }),
+    enabled: completed,
+  });
+  const addTip = useMutation(trpc.tip.add.mutationOptions());
 
   if (query.isLoading) {
     return (
@@ -66,6 +73,17 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
           onSubmit={async (input) => {
             await submitReview.mutateAsync({ bookingId, ...input });
             await reviewQuery.refetch();
+          }}
+        />
+      ) : null}
+
+      {query.data.booking.status === "COMPLETED" && tipQuery.data && tipQuery.data.tip === null ? (
+        <TipPrompt
+          presets={tipQuery.data.presets}
+          maxPaise={tipQuery.data.maxPaise}
+          onSubmit={async (amountPaise) => {
+            await addTip.mutateAsync({ bookingId, amountPaise });
+            await tipQuery.refetch();
           }}
         />
       ) : null}

@@ -393,6 +393,7 @@ model Booking {
   job      Job?
   payments Payment[]
   invoice  Invoice?
+  tip      Tip?
 
   @@index([customerId])
   @@index([status])
@@ -527,6 +528,16 @@ model Payment {
 
   @@index([bookingId])
   @@index([status])
+}
+
+// A voluntary post-service tip (TIP-1). Its own line, never folded into the
+// service total or the GST invoice. One per booking.
+model Tip {
+  id          String   @id @default(cuid())
+  bookingId   String   @unique
+  booking     Booking  @relation(fields: [bookingId], references: [id])
+  amountPaise Int
+  createdAt   DateTime @default(now())
 }
 
 model Invoice {

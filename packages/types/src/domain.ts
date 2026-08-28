@@ -103,3 +103,8 @@ export type SignOffMethod = (typeof SIGN_OFF_METHODS)[number];
  */
 export const PAYMENT_MODES = ["PAY_NOW", "PAY_AFTER"] as const;
 export type PaymentMode = (typeof PAYMENT_MODES)[number];
+
+/** Upper bound for a post-service tip (TIP-1), in paise — ₹2,000. A voluntary
+ *  amount, tracked as its own line, never part of the service total or the GST
+ *  invoice. */
+export const MAX_TIP_PAISE = 200_000;

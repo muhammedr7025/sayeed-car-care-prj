@@ -21,5 +21,6 @@ export * from "./price-rule-repo";
 export * from "./admin-reports-repo";
 export * from "./additional-work-repo";
 export * from "./review-repo";
+export * from "./tip-repo";
 export * from "./history-repo";
 export * from "./notification-repo";

@@ -37,6 +37,7 @@ export { createPrismaAuditRepo } from "./audit-repo";
 export { createPrismaAdminReportsRepo } from "./admin-reports-repo";
 export { createPrismaAdditionalWorkRepo } from "./additional-work-repo";
 export { createPrismaReviewRepo } from "./review-repo";
+export { createPrismaTipRepo } from "./tip-repo";
 export { createPrismaHistoryRepo } from "./history-repo";
 export { createPrismaNotificationRepo } from "./notification-repo";
 export { DPDP_RETENTION_DAYS, isExpired, purgeExpiredPii } from "./retention";
