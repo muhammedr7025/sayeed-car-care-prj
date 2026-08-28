@@ -163,6 +163,21 @@ describe("additionalWork.respond", () => {
     });
   });
 
+  it("forBooking returns the booking's requests to its owning customer, [] to a stranger", async () => {
+    const { worker, customer, repos } = makeApis();
+    await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 });
+
+    const mine = await customer.additionalWork.forBooking({ bookingId: "bk_1" });
+    expect(mine).toHaveLength(1);
+
+    const stranger = createCaller(
+      makeTestContext({ principal: { userId: "u_stranger", role: "customer", zoneIds: [] }, now: () => NOW, repos })
+    );
+    await expect(stranger.additionalWork.forBooking({ bookingId: "bk_1" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
   it("is FORBIDDEN for a customer who doesn't own the booking", async () => {
     const { worker, repos } = makeApis();
     const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 });

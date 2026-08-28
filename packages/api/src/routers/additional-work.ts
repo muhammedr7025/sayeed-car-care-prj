@@ -155,4 +155,16 @@ export const additionalWorkRouter = router({
       }
       return ctx.repos.additionalWork.listForJob(input.jobId);
     }),
+
+  /** Additional-work requests for a booking the customer owns (AWR-2) —
+   *  drives the approve/decline card on the tracking screen. */
+  forBooking: protectedProcedure
+    .input(z.object({ bookingId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const booking = await ctx.repos.booking.getOwned(input.bookingId, ctx.principal.userId);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
+      const job = await ctx.repos.job.getByBookingId(booking.id);
+      return job ? ctx.repos.additionalWork.listForJob(job.id) : [];
+    }),
 });

@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
@@ -56,6 +56,7 @@ describe("TrackClient", () => {
         expect(input).toEqual({ bookingId: "bk_1" });
         return { booking, jobStatus: null };
       }
+      if (path === "additionalWork.forBooking") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -66,6 +67,7 @@ describe("TrackClient", () => {
   it("shows the StatusStepper once a Job exists", async () => {
     renderTrack((path) => {
       if (path === "booking.get") return { booking, jobStatus: "EN_ROUTE" };
+      if (path === "additionalWork.forBooking") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 
@@ -89,10 +91,44 @@ describe("TrackClient", () => {
           afterPhotoUrls: ["https://storage.example/after-front.jpg"],
         };
       }
+      if (path === "additionalWork.forBooking") return [];
       throw new Error(`unexpected path: ${path}`);
     });
 
     expect(await screen.findByRole("region", { name: /before photos/i })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: /after photos/i })).toBeInTheDocument();
+  });
+
+  it("shows a pending additional-work request and approves it (AWR-2)", async () => {
+    let responded = false;
+    renderTrack((path, input) => {
+      if (path === "booking.get") return { booking, jobStatus: "ADDITIONAL_WORK" };
+      if (path === "additionalWork.forBooking") {
+        return responded
+          ? []
+          : [
+              {
+                id: "awr_1",
+                jobId: "job_1",
+                customDescription: "Rear door respray",
+                quotedPricePaise: 180_000,
+                photoIds: [],
+                status: "PENDING",
+                requiresManagerApproval: false,
+                expiresAt: new Date(Date.now() + 20 * 60_000).toISOString(),
+              },
+            ];
+      }
+      if (path === "additionalWork.respond") {
+        expect(input).toEqual({ requestId: "awr_1", approve: true });
+        responded = true;
+        return { id: "awr_1", status: "APPROVED" };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    expect(await screen.findByText(/rear door respray/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /approve ₹1,800/i }));
+    await waitFor(() => expect(responded).toBe(true));
   });
 });

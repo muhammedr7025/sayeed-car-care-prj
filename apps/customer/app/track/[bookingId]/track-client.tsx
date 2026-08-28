@@ -1,17 +1,24 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useTRPC } from "../../../lib/trpc";
 import { BookingTracker } from "../../../components/tracking/BookingTracker";
+import { AdditionalWorkCard } from "../../../components/tracking/AdditionalWorkCard";
 
-/** Connected booking tracker (TRK-1) — polls `booking.get` every 15s so the
- *  status stays live without a full page reload. */
+/** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
+ *  additional-work requests every 15s so the screen stays live without a
+ *  reload. (Real push is `INF-6`; this is the "screen" half.) */
 export function TrackClient({ bookingId }: { bookingId: string }) {
   const trpc = useTRPC();
   const query = useQuery({
     ...trpc.booking.get.queryOptions({ bookingId }),
     refetchInterval: 15_000,
   });
+  const awQuery = useQuery({
+    ...trpc.additionalWork.forBooking.queryOptions({ bookingId }),
+    refetchInterval: 15_000,
+  });
+  const respond = useMutation(trpc.additionalWork.respond.mutationOptions());
 
   if (query.isLoading) {
     return (
@@ -28,9 +35,22 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
     );
   }
 
+  const pending = (awQuery.data ?? []).find((r) => r.status === "PENDING");
+
   return (
     <main className="portal">
       <h1>Track your booking</h1>
+
+      {pending ? (
+        <AdditionalWorkCard
+          request={pending}
+          onRespond={async (args) => {
+            await respond.mutateAsync(args);
+            await Promise.all([awQuery.refetch(), query.refetch()]);
+          }}
+        />
+      ) : null}
+
       <BookingTracker
         bookingStatus={query.data.booking.status}
         jobStatus={query.data.jobStatus}
