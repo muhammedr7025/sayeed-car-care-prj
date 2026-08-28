@@ -1,4 +1,4 @@
-import type { ManagerDashboardRepo, ZoneDashboardSnapshot } from "@sayyed/types";
+import type { ManagerDashboardRepo, ZoneDashboardSnapshot, JobBoardCard } from "@sayyed/types";
 import type { PrismaClient } from "@prisma/client";
 
 /** `ManagerDashboardRepo` backed by `Booking`/`Job`/`Address` (MGR-1). A
@@ -42,6 +42,36 @@ export function createPrismaManagerDashboardRepo(prisma: PrismaClient): ManagerD
         openEscalations: 0,
       };
       return snapshot;
+    },
+    async listJobBoard({ zoneId, rangeStartIso, rangeEndIso }) {
+      const bookings = await prisma.booking.findMany({
+        where: {
+          address: { zoneId },
+          slotStartsAt: { gte: new Date(rangeStartIso), lt: new Date(rangeEndIso) },
+          job: { isNot: null },
+        },
+        select: {
+          id: true,
+          slotStartsAt: true,
+          vehicle: { select: { make: true, model: true } },
+          job: { select: { id: true, status: true, workerId: true, worker: { select: { fullName: true } } } },
+        },
+      });
+
+      const cards: JobBoardCard[] = [];
+      for (const b of bookings) {
+        if (!b.job) continue;
+        cards.push({
+          jobId: b.job.id,
+          bookingId: b.id,
+          status: b.job.status,
+          workerId: b.job.workerId,
+          workerName: b.job.worker?.fullName ?? null,
+          vehicleMakeModel: `${b.vehicle.make} ${b.vehicle.model}`,
+          slotStartsAt: b.slotStartsAt.toISOString(),
+        });
+      }
+      return cards;
     },
   };
 }

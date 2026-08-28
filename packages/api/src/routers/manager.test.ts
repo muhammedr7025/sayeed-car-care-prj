@@ -128,3 +128,54 @@ describe("manager.dashboard", () => {
     await expect(anon.manager.dashboard({ zoneId: ZONE })).rejects.toMatchObject({ code: "NOT_IMPLEMENTED" });
   });
 });
+
+describe("manager.jobBoard", () => {
+  it("returns one card per dispatched job, omitting bookings with no job yet", async () => {
+    const result = await caller({
+      seed: [
+        booking({
+          bookingId: "b1",
+          jobStatus: "IN_PROGRESS",
+          jobId: "job_1",
+          workerId: "u_worker",
+          workerName: "Asha Rao",
+          vehicleMakeModel: "BMW X5",
+        }),
+        booking({ bookingId: "b2" }), // no job yet — excluded
+      ],
+    }).manager.jobBoard({ zoneId: ZONE });
+
+    expect(result).toEqual([
+      {
+        jobId: "job_1",
+        bookingId: "b1",
+        status: "IN_PROGRESS",
+        workerId: "u_worker",
+        workerName: "Asha Rao",
+        vehicleMakeModel: "BMW X5",
+        slotStartsAt: "2026-08-27T09:00:00+05:30",
+      },
+    ]);
+  });
+
+  it("excludes cards outside today's range or a different zone", async () => {
+    const result = await caller({
+      seed: [
+        booking({ bookingId: "b1", jobId: "job_1", jobStatus: "ASSIGNED", slotStartsAt: "2026-08-26T09:00:00+05:30" }),
+        booking({ bookingId: "b2", jobId: "job_2", jobStatus: "ASSIGNED", zoneId: OTHER_ZONE }),
+      ],
+    }).manager.jobBoard({ zoneId: ZONE });
+    expect(result).toEqual([]);
+  });
+
+  it("is FORBIDDEN for a zone outside the manager's own zones", async () => {
+    await expect(
+      caller({ zoneIds: [OTHER_ZONE] }).manager.jobBoard({ zoneId: ZONE })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.manager.jobBoard({ zoneId: ZONE })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});

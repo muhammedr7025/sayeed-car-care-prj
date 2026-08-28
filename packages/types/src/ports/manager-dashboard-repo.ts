@@ -1,3 +1,5 @@
+import type { JobStatus } from "../domain";
+
 /**
  * A zone's operational snapshot for a manager (MGR-1; PRD §10.6). `manager`
  * is scoped to `zoneIds` — `assertZoneAccess` rejects a cross-zone request
@@ -28,6 +30,22 @@ export interface GetZoneDashboardParams {
   slaGraceMinutes: number;
 }
 
+/** One job as it appears on the manager's Kanban board (MGR-4). Deliberately
+ *  carries no customer identity — a manager reassigning work needs the
+ *  vehicle and slot, not who owns it. */
+export interface JobBoardCard {
+  jobId: string;
+  bookingId: string;
+  status: JobStatus;
+  workerId: string | null;
+  workerName: string | null;
+  vehicleMakeModel: string;
+  slotStartsAt: string;
+}
+
 export interface ManagerDashboardRepo {
   getZoneDashboard(params: GetZoneDashboardParams): Promise<ZoneDashboardSnapshot>;
+  /** Every job in `zoneId` whose booking's slot falls in
+   *  `[rangeStartIso, rangeEndIso)`, one card per column (MGR-4). */
+  listJobBoard(params: { zoneId: string; rangeStartIso: string; rangeEndIso: string }): Promise<JobBoardCard[]>;
 }

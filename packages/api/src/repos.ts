@@ -39,6 +39,7 @@ import type {
   ChecklistCompletion,
   ManagerDashboardRepo,
   ZoneDashboardSnapshot,
+  JobBoardCard,
   InvoiceRepo,
   Invoice,
   QcRepo,
@@ -692,6 +693,13 @@ export interface ManagerDashboardBookingSeed {
   slotStartsAt: string;
   jobStatus?: JobStatus;
   arrivedAt?: string;
+  /** Present once a Job exists for this booking (MGR-4's board only shows
+   *  dispatched work — a booking with no job yet has nothing to put on a
+   *  status column). */
+  jobId?: string;
+  workerId?: string;
+  workerName?: string;
+  vehicleMakeModel?: string;
 }
 
 /** In-memory `ManagerDashboardRepo` for tests and local dev. */
@@ -731,6 +739,26 @@ export function createInMemoryManagerDashboardRepo(
         openEscalations: 0,
       };
       return snapshot;
+    },
+    async listJobBoard({ zoneId, rangeStartIso, rangeEndIso }) {
+      const start = Date.parse(rangeStartIso);
+      const end = Date.parse(rangeEndIso);
+      const cards: JobBoardCard[] = [];
+      for (const b of seed) {
+        const slotMs = Date.parse(b.slotStartsAt);
+        if (b.zoneId !== zoneId || slotMs < start || slotMs >= end) continue;
+        if (!b.jobId || !b.jobStatus) continue;
+        cards.push({
+          jobId: b.jobId,
+          bookingId: b.bookingId,
+          status: b.jobStatus,
+          workerId: b.workerId ?? null,
+          workerName: b.workerName ?? null,
+          vehicleMakeModel: b.vehicleMakeModel ?? "",
+          slotStartsAt: b.slotStartsAt,
+        });
+      }
+      return cards;
     },
   };
 }

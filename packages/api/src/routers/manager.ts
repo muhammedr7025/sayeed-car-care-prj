@@ -53,4 +53,33 @@ export const managerRouter = router({
         slaGraceMinutes: SLA_GRACE_MINUTES,
       });
     }),
+
+  /** Today's dispatched jobs in a zone, one card per `JobStatus` column
+   *  (MGR-4). A booking with no `Job` yet has nothing to show here — that's
+   *  MGR-2's dispatch queue, not this board. */
+  jobBoard: managerProcedure
+    .input(
+      z.object({
+        zoneId: z.string().min(1),
+        date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      try {
+        assertZoneAccess(ctx.principal, input.zoneId);
+      } catch (err) {
+        if (err instanceof AccessDeniedError) {
+          throw new TRPCError({ code: "FORBIDDEN", message: err.message });
+        }
+        throw err;
+      }
+
+      const offset = formatUtcOffset(DEFAULT_SCHEDULING.utcOffsetMinutes);
+      const date = input.date ?? localDate(ctx.now(), DEFAULT_SCHEDULING.utcOffsetMinutes);
+      const rangeStartIso = `${date}T00:00:00${offset}`;
+      const rangeEndIso = new Date(Date.parse(rangeStartIso) + 24 * 60 * 60 * 1000).toISOString();
+
+      return ctx.repos.managerDashboard.listJobBoard({ zoneId: input.zoneId, rangeStartIso, rangeEndIso });
+    }),
 });
