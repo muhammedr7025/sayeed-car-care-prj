@@ -149,6 +149,9 @@ export function createBaseContext(session?: SessionLike | null): Context {
     invoiceDelivery,
     notificationSender,
     realtime: realtimeChannel,
+    // SUB-3 — no Razorpay Subscriptions credentials yet (INF2-3); `null`
+    // until wired, matching `payments`'s own pre-credential state.
+    subscriptionPayments: null,
     now: () => Date.now(),
   };
 }

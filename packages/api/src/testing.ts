@@ -91,6 +91,7 @@ export function makeTestContext(overrides: Partial<Context> = {}): Context {
     invoiceDelivery: null,
     notificationSender: null,
     realtime: null,
+    subscriptionPayments: null,
     now: () => 1_700_000_000_000,
     ...overrides,
   };

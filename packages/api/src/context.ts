@@ -51,6 +51,18 @@ export interface InvoiceDelivery {
   deliver: (args: { invoiceNumber: string; bookingId: string; pdf: Uint8Array; toEmail: string | null }) => Promise<void> | void;
 }
 
+/** Sets up billing for a new subscription (SUB-3) — a UPI Autopay mandate via
+ *  Razorpay Subscriptions in production (INF2-3). The real charge/renewal call
+ *  is a separate concern (SUB-6); this port only covers the initial mandate. */
+export interface SubscriptionPaymentPort {
+  setupMandate: (args: {
+    customerId: string;
+    planId: string;
+    amountPaise: number;
+    cadence: string;
+  }) => Promise<{ mandateId: string }>;
+}
+
 /** Sends a customer notification for a business event (NOTIF-1). Real
  *  WhatsApp/email transport is `INF-6`; the dev implementation logs. The
  *  outbox has already de-duplicated, so this fires at most once per event. */
@@ -81,6 +93,8 @@ export interface Context {
   notificationSender: NotificationSender | null;
   /** GPS-1 — the real-time position/status fan-out. `null` until wired. */
   realtime: RealtimeChannel | null;
+  /** SUB-3 — `null` until INF2-3 credentials are wired. */
+  subscriptionPayments: SubscriptionPaymentPort | null;
   /** Server clock (ms since epoch) — injected so time-dependent procedures are testable. */
   now: () => number;
 }

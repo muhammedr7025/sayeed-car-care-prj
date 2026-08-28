@@ -1,7 +1,8 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import { createInMemorySubscriptionRepo, createInMemorySubscriptionPlanRepo } from "../repos";
+import type { SubscriptionPaymentPort } from "../context";
 
 const createCaller = createCallerFactory(appRouter);
 const CUSTOMER = "u_cust";
@@ -10,12 +11,18 @@ const NOW = Date.parse("2026-09-01T00:00:00Z");
 function callers(opts: {
   subscription?: ReturnType<typeof createInMemorySubscriptionRepo>;
   subscriptionPlan?: ReturnType<typeof createInMemorySubscriptionPlanRepo>;
+  subscriptionPayments?: SubscriptionPaymentPort | null;
 } = {}) {
   const subscription = opts.subscription ?? createInMemorySubscriptionRepo();
   const subscriptionPlan = opts.subscriptionPlan ?? createInMemorySubscriptionPlanRepo();
   const repos = makeTestRepos({ subscription, subscriptionPlan });
   const customer = createCaller(
-    makeTestContext({ principal: { userId: CUSTOMER, role: "customer", zoneIds: [] }, now: () => NOW, repos }),
+    makeTestContext({
+      principal: { userId: CUSTOMER, role: "customer", zoneIds: [] },
+      now: () => NOW,
+      repos,
+      subscriptionPayments: opts.subscriptionPayments ?? null,
+    }),
   );
   return { customer, subscription, subscriptionPlan };
 }
@@ -172,5 +179,99 @@ describe("subscription.upgrade", () => {
     await expect(
       customer.subscription.upgrade({ subscriptionId: sub.id, newPlanId: newPlan.id }),
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+});
+
+describe("subscription.subscribe", () => {
+  it("calls the payment port then creates the Subscription (SUB-3)", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const plan = await subscriptionPlan.create({
+      name: "Basic",
+      cadence: "MONTHLY",
+      includedCredits: 4,
+      pricePaise: 500_00,
+      active: true,
+    });
+    const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
+    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+
+    const sub = await customer.subscription.subscribe({ planId: plan.id });
+
+    expect(setupMandate).toHaveBeenCalledWith({
+      customerId: CUSTOMER,
+      planId: plan.id,
+      amountPaise: 500_00,
+      cadence: "MONTHLY",
+    });
+    expect(sub.status).toBe("ACTIVE");
+    expect(sub.creditsRemaining).toBe(4);
+    expect(sub.currentPeriodEnd).toBe(new Date(Date.parse("2026-10-01T00:00:00Z")).toISOString());
+    expect(await subscription.getActiveForCustomer(CUSTOMER)).toMatchObject({ id: sub.id });
+  });
+
+  it("advances currentPeriodEnd by 3 months for a QUARTERLY plan", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const plan = await subscriptionPlan.create({
+      name: "Quarterly",
+      cadence: "QUARTERLY",
+      includedCredits: 12,
+      pricePaise: 1200_00,
+      active: true,
+    });
+    const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
+    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+
+    const sub = await customer.subscription.subscribe({ planId: plan.id });
+    expect(sub.currentPeriodEnd).toBe(new Date(Date.parse("2026-12-01T00:00:00Z")).toISOString());
+  });
+
+  it("is NOT_IMPLEMENTED when subscription payments aren't configured", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const plan = await subscriptionPlan.create({ name: "Basic", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: true });
+    const { customer } = callers({ subscriptionPlan, subscriptionPayments: null });
+
+    await expect(customer.subscription.subscribe({ planId: plan.id })).rejects.toMatchObject({
+      code: "NOT_IMPLEMENTED",
+    });
+  });
+
+  it("is BAD_REQUEST for an unknown or retired plan", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const retired = await subscriptionPlan.create({ name: "Old", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: false });
+    const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
+    const { customer } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+
+    await expect(customer.subscription.subscribe({ planId: "nope" })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    await expect(customer.subscription.subscribe({ planId: retired.id })).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(setupMandate).not.toHaveBeenCalled();
+  });
+
+  it("does not call the port when the customer already has an active subscription", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const plan = await subscriptionPlan.create({ name: "Basic", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: true });
+    const subscription = createInMemorySubscriptionRepo();
+    await subscription.create({ customerId: CUSTOMER, planId: plan.id, currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 1 });
+    const setupMandate = vi.fn(async () => ({ mandateId: "mandate_1" }));
+    const { customer } = callers({ subscription, subscriptionPlan, subscriptionPayments: { setupMandate } });
+
+    await expect(customer.subscription.subscribe({ planId: plan.id })).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(setupMandate).not.toHaveBeenCalled();
+  });
+
+  it("leaves no Subscription row when the port throws (rollback)", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    const plan = await subscriptionPlan.create({ name: "Basic", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: true });
+    const setupMandate = vi.fn(async () => {
+      throw new Error("mandate setup failed");
+    });
+    const { customer, subscription } = callers({ subscriptionPlan, subscriptionPayments: { setupMandate } });
+
+    await expect(customer.subscription.subscribe({ planId: plan.id })).rejects.toMatchObject({ code: "BAD_GATEWAY" });
+    expect(await subscription.getActiveForCustomer(CUSTOMER)).toBeNull();
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.subscription.subscribe({ planId: "plan_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });

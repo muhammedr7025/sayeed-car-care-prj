@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
+import { ActiveSubscriptionExistsError } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
 
@@ -11,7 +12,71 @@ async function assertOwnedSubscription(repos: Repos, subscriptionId: string, cus
   return sub;
 }
 
+/** Adds `months` calendar months to an ISO instant (SUB-3's billing period end). */
+function addMonthsToIso(iso: string, months: number): string {
+  const d = new Date(iso);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  return d.toISOString();
+}
+
 export const subscriptionRouter = router({
+  /**
+   * Creates a new subscription (SUB-3): sets up the billing mandate via the
+   * injected `SubscriptionPaymentPort` *before* writing the `Subscription`
+   * row, so a mandate failure never leaves an orphaned row behind — there's
+   * nothing to roll back because nothing was created yet.
+   */
+  subscribe: protectedProcedure
+    .input(z.object({ planId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      if (!ctx.subscriptionPayments) {
+        throw new TRPCError({ code: "NOT_IMPLEMENTED", message: "subscription payments not configured" });
+      }
+
+      const customerId = ctx.principal.userId;
+      const plan = await ctx.repos.subscriptionPlan.getById(input.planId);
+      if (!plan || !plan.active) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "unknown or retired plan" });
+      }
+
+      const existing = await ctx.repos.subscription.getActiveForCustomer(customerId);
+      if (existing) {
+        throw new TRPCError({ code: "CONFLICT", message: "already has an active subscription" });
+      }
+
+      let mandateId: string;
+      try {
+        const mandate = await ctx.subscriptionPayments.setupMandate({
+          customerId,
+          planId: plan.id,
+          amountPaise: plan.pricePaise,
+          cadence: plan.cadence,
+        });
+        mandateId = mandate.mandateId;
+      } catch {
+        throw new TRPCError({ code: "BAD_GATEWAY", message: "failed to set up billing mandate" });
+      }
+      void mandateId; // SUB-6 will persist this once auto-renewal needs it to charge
+
+      const months = plan.cadence === "QUARTERLY" ? 3 : 1;
+      const currentPeriodEnd = addMonthsToIso(new Date(ctx.now()).toISOString(), months);
+
+      try {
+        return await ctx.repos.subscription.create({
+          customerId,
+          planId: plan.id,
+          currentPeriodEnd,
+          creditsRemaining: plan.includedCredits,
+        });
+      } catch (err) {
+        if (err instanceof ActiveSubscriptionExistsError) {
+          throw new TRPCError({ code: "CONFLICT", message: "already has an active subscription" });
+        }
+        throw err;
+      }
+    }),
+
   /** ACTIVE -> PAUSED (SUB-4). Doesn't touch `currentPeriodEnd`/credits —
    *  `resume` is what accounts for the paused time, on the way back. */
   pause: protectedProcedure
