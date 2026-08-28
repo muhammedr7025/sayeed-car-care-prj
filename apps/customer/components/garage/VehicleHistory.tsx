@@ -41,7 +41,7 @@ export function VehicleHistory({ vehicleId, label }: VehicleHistoryProps) {
                 ? "No services yet — book your first detailing."
                 : history.data.isDue
                   ? "Service due now."
-                  : `Next service in about ${history.data.daysUntilDue} day${history.data.daysUntilDue === 1 ? "" : "s"} (${onDate(history.data.nextServiceDue)}).`}
+                  : `Next service in about ${history.data.daysUntilDue} day${history.data.daysUntilDue === 1 ? "" : "s"}${history.data.nextServiceDue ? ` (${onDate(history.data.nextServiceDue)})` : ""}.`}
             </p>
 
             {history.data.timeline.length > 0 ? (
