@@ -45,6 +45,8 @@
   "jobs.empty": "No jobs assigned yet.",
   "jobs.navigate": "Navigate",
   "jobs.call": "Call",
+  "jobs.pendingSync": "Some updates are waiting to sync.",
+  "jobs.syncNow": "Sync now",
   "checkIn.statusLoading": "Checking your shift status…",
   "checkIn.statusError": "Could not check your shift status. Please try again.",
   "checkIn.onShift": "You're on shift",

@@ -45,6 +45,8 @@
   "jobs.empty": "अभी तक कोई काम सौंपा नहीं गया है।",
   "jobs.navigate": "दिशा-निर्देश",
   "jobs.call": "कॉल करें",
+  "jobs.pendingSync": "कुछ अपडेट सिंक होने बाकी हैं।",
+  "jobs.syncNow": "अभी सिंक करें",
   "checkIn.statusLoading": "आपकी शिफ्ट की स्थिति जांची जा रही है…",
   "checkIn.statusError": "आपकी शिफ्ट की स्थिति जांची नहीं जा सकी। कृपया फिर से प्रयास करें।",
   "checkIn.onShift": "आप शिफ्ट पर हैं",

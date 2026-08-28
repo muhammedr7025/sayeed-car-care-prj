@@ -246,4 +246,34 @@ describe("JobsClient", () => {
 
     await waitFor(() => expect(completeCalled).toBe(true));
   });
+
+  it("JOB-6: a transition made offline is queued without erroring and replays on reconnect", async () => {
+    const onLineSpy = vi.spyOn(navigator, "onLine", "get");
+    onLineSpy.mockReturnValue(false);
+    let startNavCalls = 0;
+    renderJobs((path) => {
+      if (path === "job.queue") return [card];
+      if (path === "job.startNavigation") {
+        startNavCalls += 1;
+        if (startNavCalls === 1) throw new Error("offline");
+        return { id: "job_1", bookingId: "bk_1", workerId: "w_1", status: "EN_ROUTE", addressGeo: { lat: 1, lng: 1 }, addressLine: "x" };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByText("Priya S.");
+    fireEvent.click(screen.getByRole("button", { name: /manage/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /start navigation/i }));
+
+    // queued, not surfaced as an error
+    expect(await screen.findByText(/waiting to sync/i)).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+
+    onLineSpy.mockReturnValue(true);
+    window.dispatchEvent(new Event("online"));
+
+    await waitFor(() => expect(startNavCalls).toBe(2));
+    await waitFor(() => expect(screen.queryByText(/waiting to sync/i)).not.toBeInTheDocument());
+    onLineSpy.mockRestore();
+  });
 });
