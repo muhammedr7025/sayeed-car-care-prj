@@ -216,3 +216,40 @@ describe("admin zone & society setup (ADM-4)", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
+
+describe("admin.revenue (ADM-5)", () => {
+  it("rolls revenue up by zone and by service for recognised bookings in the window", async () => {
+    const { createInMemoryAdminReportsRepo } = await import("../repos");
+    const reports = createInMemoryAdminReportsRepo([
+      { zoneId: "z1", serviceItemId: "wash", totalPaise: 300_000, createdAtIso: "2026-08-05T00:00:00Z", status: "COMPLETED" },
+      { zoneId: "z1", serviceItemId: "detail", totalPaise: 500_000, createdAtIso: "2026-08-10T00:00:00Z", status: "CONFIRMED" },
+      { zoneId: "z2", serviceItemId: "wash", totalPaise: 200_000, createdAtIso: "2026-08-12T00:00:00Z", status: "IN_SERVICE" },
+      // excluded: cancelled
+      { zoneId: "z1", serviceItemId: "wash", totalPaise: 999_999, createdAtIso: "2026-08-06T00:00:00Z", status: "CANCELLED" },
+      // excluded: outside the window
+      { zoneId: "z1", serviceItemId: "wash", totalPaise: 111_111, createdAtIso: "2026-07-20T00:00:00Z", status: "COMPLETED" },
+    ]);
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ adminReports: reports }),
+      })
+    );
+
+    const out = await api.admin.revenue({ from: "2026-08-01T00:00:00Z", to: "2026-09-01T00:00:00Z" });
+    expect(out.totalPaise).toBe(1_000_000);
+    expect(out.bookingCount).toBe(3);
+    expect(out.byZone).toEqual([
+      { key: "z1", totalPaise: 800_000, bookingCount: 2 },
+      { key: "z2", totalPaise: 200_000, bookingCount: 1 },
+    ]);
+    expect(out.byService.find((b) => b.key === "wash")).toEqual({ key: "wash", totalPaise: 500_000, bookingCount: 2 });
+  });
+
+  it("rejects a window where `to` is not after `from`", async () => {
+    const { api } = caller();
+    await expect(
+      api.admin.revenue({ from: "2026-08-10T00:00:00Z", to: "2026-08-01T00:00:00Z" })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});

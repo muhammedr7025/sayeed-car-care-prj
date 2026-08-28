@@ -170,4 +170,20 @@ export const adminRouter = router({
       });
       return { imported: created.length };
     }),
+
+  // --- ADM-5: revenue dashboard ---
+  revenue: adminProcedure
+    .input(
+      z.object({
+        from: z.string().datetime({ offset: true }),
+        to: z.string().datetime({ offset: true }),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      if (Date.parse(input.to) <= Date.parse(input.from)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "`to` must be after `from`" });
+      }
+      return ctx.repos.adminReports.revenueSummary({ fromIso: input.from, toIso: input.to });
+    }),
 });

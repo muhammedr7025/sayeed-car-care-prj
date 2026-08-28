@@ -48,6 +48,8 @@ import type {
   PriceRuleRepo,
   AuditRepo,
   AuditEntry,
+  AdminReportsRepo,
+  RevenueBucket,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -72,6 +74,7 @@ export interface Repos {
   qc: QcRepo;
   priceRule: PriceRuleRepo;
   audit: AuditRepo;
+  adminReports: AdminReportsRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -811,6 +814,54 @@ export function createInMemoryAuditRepo(): AuditRepo & { entries: AuditEntry[] }
     },
     async listRecent(limit) {
       return entries.slice(0, limit);
+    },
+  };
+}
+
+/** In-memory `AdminReportsRepo` seed — one revenue-relevant booking fact. */
+export interface RevenueBookingSeed {
+  zoneId: string;
+  serviceItemId: string;
+  totalPaise: number;
+  createdAtIso: string;
+  status: BookingStatus;
+}
+
+const REVENUE_STATUSES: readonly BookingStatus[] = [
+  "CONFIRMED",
+  "WORKER_ASSIGNED",
+  "IN_SERVICE",
+  "COMPLETED",
+];
+
+/** In-memory `AdminReportsRepo` for tests and local dev. */
+export function createInMemoryAdminReportsRepo(seed: RevenueBookingSeed[] = []): AdminReportsRepo {
+  const rows = [...seed];
+  return {
+    async revenueSummary({ fromIso, toIso }) {
+      const from = Date.parse(fromIso);
+      const to = Date.parse(toIso);
+      const recognised = rows.filter((r) => {
+        const t = Date.parse(r.createdAtIso);
+        return REVENUE_STATUSES.includes(r.status) && t >= from && t < to;
+      });
+      const bucket = (keyOf: (r: RevenueBookingSeed) => string): RevenueBucket[] => {
+        const map = new Map<string, RevenueBucket>();
+        for (const r of recognised) {
+          const key = keyOf(r);
+          const b = map.get(key) ?? { key, totalPaise: 0, bookingCount: 0 };
+          b.totalPaise += r.totalPaise;
+          b.bookingCount += 1;
+          map.set(key, b);
+        }
+        return [...map.values()].sort((a, b) => b.totalPaise - a.totalPaise);
+      };
+      return {
+        totalPaise: recognised.reduce((s, r) => s + r.totalPaise, 0),
+        bookingCount: recognised.length,
+        byZone: bucket((r) => r.zoneId),
+        byService: bucket((r) => r.serviceItemId),
+      };
     },
   };
 }
