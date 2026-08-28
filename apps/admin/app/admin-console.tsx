@@ -28,6 +28,7 @@ export function AdminConsole() {
       <ZonesSection />
       <RevenueSection />
       <StaffSection />
+      <UpsellSection />
     </main>
   );
 }
@@ -517,6 +518,116 @@ function StaffSection() {
         {updateOk ? <p role="status">Account updated.</p> : null}
         <Button type="submit" disabled={userId.trim() === ""}>
           Update account
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+// --- ADM-3: upsell catalog — what a worker may pitch mid-job ---------------
+
+function UpsellSection() {
+  const trpc = useTRPC();
+  const items = useQuery(trpc.admin.upsellItems.queryOptions());
+  const createItem = useMutation(trpc.admin.createUpsellItem.mutationOptions());
+  const updateItem = useMutation(trpc.admin.updateUpsellItem.mutationOptions());
+
+  const [name, setName] = useState("");
+  const [minPrice, setMinPrice] = useState("");
+  const [maxPrice, setMaxPrice] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const minNum = Number(minPrice);
+  const maxNum = Number(maxPrice);
+  const canCreate =
+    name.trim() !== "" &&
+    Number.isInteger(minNum) &&
+    minNum > 0 &&
+    Number.isInteger(maxNum) &&
+    maxNum >= minNum;
+
+  return (
+    <section aria-label="Upsell catalog">
+      <h2>Upsell catalog</h2>
+      {items.isLoading ? <p role="status">Loading upsell items…</p> : null}
+      {items.data ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Item</th>
+              <th>Band</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {items.data.map((item) => (
+              <tr key={item.id}>
+                <td>{item.name}</td>
+                <td>
+                  {rupees(item.minPricePaise)}–{rupees(item.maxPricePaise)}
+                </td>
+                <td>{item.active ? "Active" : "Retired"}</td>
+                <td>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={async () => {
+                      await updateItem.mutateAsync({ id: item.id, patch: { active: !item.active } });
+                      await items.refetch();
+                    }}
+                  >
+                    {item.active ? "Retire" : "Reinstate"}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canCreate) return;
+          setError(null);
+          try {
+            await createItem.mutateAsync({
+              name: name.trim(),
+              description: "",
+              minPricePaise: minNum,
+              maxPricePaise: maxNum,
+              active: true,
+            });
+            setName("");
+            setMinPrice("");
+            setMaxPrice("");
+            await items.refetch();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not add this upsell item.");
+          }
+        }}
+      >
+        <h3>Add an upsell item</h3>
+        <label htmlFor="upsell-name">Name</label>
+        <input id="upsell-name" value={name} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor="upsell-min">Minimum price (paise)</label>
+        <input
+          id="upsell-min"
+          inputMode="numeric"
+          value={minPrice}
+          onChange={(e) => setMinPrice(e.target.value.replace(/\D/g, ""))}
+        />
+        <label htmlFor="upsell-max">Maximum price (paise)</label>
+        <input
+          id="upsell-max"
+          inputMode="numeric"
+          value={maxPrice}
+          onChange={(e) => setMaxPrice(e.target.value.replace(/\D/g, ""))}
+        />
+        {error ? <p role="alert">{error}</p> : null}
+        <Button type="submit" disabled={!canCreate}>
+          Add upsell item
         </Button>
       </form>
     </section>

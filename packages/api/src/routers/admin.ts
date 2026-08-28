@@ -7,6 +7,7 @@ import {
   GeoPointSchema,
   SocietySchema,
   PhoneE164Schema,
+  NewUpsellItemSchema,
 } from "@sayyed/types";
 import { router, adminProcedure, superAdminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
@@ -257,6 +258,49 @@ export const adminRouter = router({
         { role: existing.role, zoneIds: existing.zoneIds },
         { role: updated.role, zoneIds: updated.zoneIds }
       );
+      return updated;
+    }),
+
+  // --- ADM-3: upsell catalog — what a worker may pitch mid-job ---
+
+  upsellItems: adminProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.upsell.listAll();
+  }),
+
+  createUpsellItem: adminProcedure.input(NewUpsellItemSchema).mutation(async ({ ctx, input }) => {
+    assertRepos(ctx);
+    const created = await ctx.repos.upsell.create(input);
+    await audit(ctx.repos, ctx.principal.userId, "upsellItem.create", "UpsellItem", created.id, null, created);
+    return created;
+  }),
+
+  updateUpsellItem: adminProcedure
+    .input(
+      z.object({
+        id: z.string().min(1),
+        patch: z.object({
+          name: z.string().min(1).optional(),
+          description: z.string().max(2000).optional(),
+          minPricePaise: z.number().int().positive().optional(),
+          maxPricePaise: z.number().int().positive().optional(),
+          active: z.boolean().optional(),
+        }),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const existing = await ctx.repos.upsell.getById(input.id);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "unknown upsell item" });
+
+      const nextMin = input.patch.minPricePaise ?? existing.minPricePaise;
+      const nextMax = input.patch.maxPricePaise ?? existing.maxPricePaise;
+      if (nextMax < nextMin) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "maxPricePaise must be >= minPricePaise" });
+      }
+
+      const updated = await ctx.repos.upsell.update(input.id, input.patch);
+      await audit(ctx.repos, ctx.principal.userId, "upsellItem.update", "UpsellItem", input.id, existing, updated);
       return updated;
     }),
 });

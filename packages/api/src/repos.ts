@@ -66,6 +66,9 @@ import type {
   ConsumableUsageEntry,
   ConsumableItem,
   RestockAlert,
+  UpsellRepo,
+  UpsellItem,
+  UpsellItemPatch,
 } from "@sayyed/types";
 import { RESTOCK_THRESHOLDS } from "@sayyed/types";
 
@@ -97,6 +100,7 @@ export interface Repos {
   review: ReviewRepo;
   tip: TipRepo;
   consumable: ConsumableRepo;
+  upsell: UpsellRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -978,6 +982,7 @@ export function createInMemoryAdditionalWorkRepo(
         id: `awr_${counter}`,
         jobId: input.jobId,
         ...(input.catalogItemId ? { catalogItemId: input.catalogItemId } : {}),
+        ...(input.upsellItemId ? { upsellItemId: input.upsellItemId } : {}),
         ...(input.customDescription ? { customDescription: input.customDescription } : {}),
         quotedPricePaise: input.quotedPricePaise,
         photoIds: input.photoIds ?? [],
@@ -1126,6 +1131,36 @@ export function createInMemoryConsumableRepo(
         alerts.push({ item, totalQuantity, restockNeeded: totalQuantity >= RESTOCK_THRESHOLDS[item] });
       }
       return alerts.sort((a, b) => b.totalQuantity - a.totalQuantity);
+    },
+  };
+}
+
+/** In-memory `UpsellRepo` for tests and local dev (ADM-3). */
+export function createInMemoryUpsellRepo(seed: UpsellItem[] = []): UpsellRepo & { items: UpsellItem[] } {
+  const items = [...seed];
+  let counter = seed.length;
+  return {
+    items,
+    async listActive() {
+      return items.filter((i) => i.active);
+    },
+    async listAll() {
+      return items;
+    },
+    async getById(id) {
+      return items.find((i) => i.id === id) ?? null;
+    },
+    async create(item) {
+      counter += 1;
+      const created: UpsellItem = { ...item, id: `up_${counter}`, createdAt: new Date().toISOString() };
+      items.push(created);
+      return created;
+    },
+    async update(id, patch: UpsellItemPatch) {
+      const index = items.findIndex((i) => i.id === id);
+      if (index === -1) throw new Error(`upsell item ${id} not found`);
+      items[index] = { ...items[index], ...patch } as UpsellItem;
+      return items[index] as UpsellItem;
     },
   };
 }

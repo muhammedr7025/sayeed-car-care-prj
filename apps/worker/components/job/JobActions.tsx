@@ -8,6 +8,7 @@ import type { Geolocator, GeoPoint } from "../../lib/geolocation";
 import type { Hasher } from "../../lib/sha256";
 import { ChecklistPanel, type ChecklistApi } from "./ChecklistPanel";
 import { ConsumablePanel, type ConsumableApi } from "./ConsumablePanel";
+import { RaiseAdditionalWorkPanel, type RaiseAdditionalWorkApi } from "./RaiseAdditionalWorkPanel";
 import { HandoverPanel, type HandoverApi } from "./HandoverPanel";
 
 export interface JobActionsApi {
@@ -49,6 +50,10 @@ export interface JobActionsProps {
   /** Only needed once the job reaches `IN_PROGRESS`/`ADDITIONAL_WORK`
    *  (WKR-2) — the consumable-usage log. */
   consumableApi?: ConsumableApi;
+  /** Only needed while `IN_PROGRESS` (AWR-1/ADM-3) — pitching extra work.
+   *  Not offered once already `ADDITIONAL_WORK`: the job is paused waiting
+   *  on the customer's answer to the last request. */
+  raiseAdditionalWorkApi?: RaiseAdditionalWorkApi;
 }
 
 /**
@@ -69,6 +74,7 @@ export function JobActions({
   checklistApi,
   handoverApi,
   consumableApi,
+  raiseAdditionalWorkApi,
 }: JobActionsProps) {
   const t = getTranslations();
   const [busy, setBusy] = useState(false);
@@ -192,6 +198,10 @@ export function JobActions({
 
       {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && consumableApi ? (
         <ConsumablePanel api={consumableApi} />
+      ) : null}
+
+      {status === "IN_PROGRESS" && raiseAdditionalWorkApi ? (
+        <RaiseAdditionalWorkPanel api={raiseAdditionalWorkApi} />
       ) : null}
 
       {(status === "IN_PROGRESS" || status === "ADDITIONAL_WORK") && handoverApi ? (

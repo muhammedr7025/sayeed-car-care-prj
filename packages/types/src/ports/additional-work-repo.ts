@@ -3,6 +3,7 @@ import type { AdditionalWorkRequest } from "../entities/booking";
 export interface NewAdditionalWork {
   jobId: string;
   catalogItemId?: string;
+  upsellItemId?: string;
   customDescription?: string;
   quotedPricePaise: number;
   photoIds?: string[];

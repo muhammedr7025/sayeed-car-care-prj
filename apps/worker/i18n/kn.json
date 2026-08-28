@@ -99,5 +99,17 @@
   "consumable.log": "ಬಳಕೆ ದಾಖಲಿಸಿ",
   "consumable.logged": "ಇಲ್ಲಿಯವರೆಗೆ ದಾಖಲಾಗಿದೆ",
   "consumable.loadError": "ಸಾಮಗ್ರಿ ಬಳಕೆ ಲೋಡ್ ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
-  "consumable.logError": "ಆ ಬಳಕೆಯನ್ನು ದಾಖಲಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
+  "consumable.logError": "ಆ ಬಳಕೆಯನ್ನು ದಾಖಲಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "additionalWork.title": "ಹೆಚ್ಚುವರಿ ಕೆಲಸ ಸೂಚಿಸಿ",
+  "additionalWork.item": "ನೀವು ಏನನ್ನು ನೀಡುತ್ತಿದ್ದೀರಿ?",
+  "additionalWork.customOption": "ಬೇರೆ ಏನಾದರೂ (ವಿವರಿಸಿ)",
+  "additionalWork.customDescription": "ಹೆಚ್ಚುವರಿ ಕೆಲಸವನ್ನು ವಿವರಿಸಿ",
+  "additionalWork.price": "ಉಲ್ಲೇಖಿತ ಬೆಲೆ (ಪೈಸೆ)",
+  "additionalWork.bandHint": "ನಿರೀಕ್ಷಿತ ವ್ಯಾಪ್ತಿ:",
+  "additionalWork.submit": "ಗ್ರಾಹಕರಿಗೆ ಕಳುಹಿಸಿ",
+  "additionalWork.submitting": "ಕಳುಹಿಸಲಾಗುತ್ತಿದೆ…",
+  "additionalWork.submitted": "ಅನುಮೋದನೆಗಾಗಿ ಗ್ರಾಹಕರಿಗೆ ಕಳುಹಿಸಲಾಗಿದೆ.",
+  "additionalWork.pendingApproval": "ಕಳುಹಿಸಲಾಗಿದೆ — ಗ್ರಾಹಕರಿಗೆ ತೋರಿಸುವ ಮೊದಲು ಮ್ಯಾನೇಜರ್ ಅನುಮೋದನೆಗಾಗಿ ಕಾಯಲಾಗುತ್ತಿದೆ.",
+  "additionalWork.loadError": "ಅಪ್‌ಸೆಲ್ ಕ್ಯಾಟಲಾಗ್ ಲೋಡ್ ಆಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
+  "additionalWork.raiseError": "ಈ ವಿನಂತಿಯನ್ನು ಕಳುಹಿಸಲಾಗಲಿಲ್ಲ. ದಯವಿಟ್ಟು ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ."
 }

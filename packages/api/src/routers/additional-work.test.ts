@@ -2,11 +2,13 @@ import { describe, it, expect } from "vitest";
 import type { Booking } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
+import type { UpsellItem } from "@sayyed/types";
 import {
   createInMemoryJobRepo,
   createInMemoryBookingRepo,
   createInMemoryAddressRepo,
   createInMemoryAdditionalWorkRepo,
+  createInMemoryUpsellRepo,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -48,7 +50,7 @@ const jobEntry = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-function makeApis(over: { jobStatus?: string; managerZones?: string[] } = {}) {
+function makeApis(over: { jobStatus?: string; managerZones?: string[]; upsellSeed?: UpsellItem[] } = {}) {
   const jobRepo = createInMemoryJobRepo([jobEntry({ status: over.jobStatus ?? "IN_PROGRESS" })]);
   const awRepo = createInMemoryAdditionalWorkRepo();
   const repos = makeTestRepos({
@@ -56,6 +58,7 @@ function makeApis(over: { jobStatus?: string; managerZones?: string[] } = {}) {
     additionalWork: awRepo,
     booking: createInMemoryBookingRepo([booking]),
     address: createInMemoryAddressRepo([{ id: "addr_1", ownerId: CUSTOMER, zoneId: ZONE }]),
+    upsell: createInMemoryUpsellRepo(over.upsellSeed ?? []),
   });
   const worker = createCaller(makeTestContext({ principal: { userId: WORKER, role: "worker", zoneIds: [] }, now: () => NOW, repos }));
   const customer = createCaller(makeTestContext({ principal: { userId: CUSTOMER, role: "customer", zoneIds: [] }, now: () => NOW, repos }));
@@ -64,6 +67,22 @@ function makeApis(over: { jobStatus?: string; managerZones?: string[] } = {}) {
   );
   return { worker, customer, manager, jobRepo, awRepo, repos };
 }
+
+describe("additionalWork.upsellCatalog", () => {
+  it("returns only active upsell items", async () => {
+    const active: UpsellItem = {
+      id: "up_1",
+      name: "Ceramic spot treatment",
+      description: "",
+      minPricePaise: 50_000,
+      maxPricePaise: 150_000,
+      active: true,
+      createdAt: "2026-08-01T00:00:00Z",
+    };
+    const { worker } = makeApis({ upsellSeed: [active, { ...active, id: "up_2", active: false }] });
+    expect((await worker.additionalWork.upsellCatalog()).map((i) => i.id)).toEqual(["up_1"]);
+  });
+});
 
 describe("additionalWork.raise", () => {
   it("creates a PENDING request and moves the job to ADDITIONAL_WORK", async () => {
@@ -82,6 +101,55 @@ describe("additionalWork.raise", () => {
       quotedPricePaise: 300_000,
     });
     expect(req.requiresManagerApproval).toBe(true);
+  });
+
+  const ceramicSpot: UpsellItem = {
+    id: "up_1",
+    name: "Ceramic spot treatment",
+    description: "",
+    minPricePaise: 50_000,
+    maxPricePaise: 150_000,
+    active: true,
+    createdAt: "2026-08-01T00:00:00Z",
+  };
+
+  it("ADM-3: auto-approves an upsell-item quote inside its price band", async () => {
+    const { worker } = makeApis({ upsellSeed: [ceramicSpot] });
+    const req = await worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "up_1", quotedPricePaise: 100_000 });
+    expect(req.requiresManagerApproval).toBe(false);
+    expect(req.upsellItemId).toBe("up_1");
+  });
+
+  it("ADM-3: requires manager approval for an upsell-item quote above its band", async () => {
+    const { worker } = makeApis({ upsellSeed: [ceramicSpot] });
+    const req = await worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "up_1", quotedPricePaise: 200_000 });
+    expect(req.requiresManagerApproval).toBe(true);
+  });
+
+  it("ADM-3: requires manager approval for an upsell-item quote below its band", async () => {
+    const { worker } = makeApis({ upsellSeed: [ceramicSpot] });
+    const req = await worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "up_1", quotedPricePaise: 10_000 });
+    expect(req.requiresManagerApproval).toBe(true);
+  });
+
+  it("ADM-3: a small quote above the band still needs approval, unlike the flat ₹2,000 custom threshold", async () => {
+    const { worker } = makeApis({ upsellSeed: [ceramicSpot] });
+    const req = await worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "up_1", quotedPricePaise: 150_001 });
+    expect(req.requiresManagerApproval).toBe(true);
+  });
+
+  it("ADM-3: rejects an unknown upsell item", async () => {
+    const { worker } = makeApis();
+    await expect(
+      worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "nope", quotedPricePaise: 100_000 })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("ADM-3: rejects a retired upsell item", async () => {
+    const { worker } = makeApis({ upsellSeed: [{ ...ceramicSpot, active: false }] });
+    await expect(
+      worker.additionalWork.raise({ jobId: "job_1", upsellItemId: "up_1", quotedPricePaise: 100_000 })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 
   it("is FORBIDDEN for a worker who doesn't own the job", async () => {

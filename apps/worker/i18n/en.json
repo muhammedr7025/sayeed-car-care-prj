@@ -99,5 +99,17 @@
   "consumable.log": "Log usage",
   "consumable.logged": "Logged so far",
   "consumable.loadError": "Could not load consumable usage. Please try again.",
-  "consumable.logError": "Could not log that usage. Please try again."
+  "consumable.logError": "Could not log that usage. Please try again.",
+  "additionalWork.title": "Suggest extra work",
+  "additionalWork.item": "What are you offering?",
+  "additionalWork.customOption": "Something else (describe it)",
+  "additionalWork.customDescription": "Describe the extra work",
+  "additionalWork.price": "Quoted price (paise)",
+  "additionalWork.bandHint": "Expected range:",
+  "additionalWork.submit": "Send to customer",
+  "additionalWork.submitting": "Sending…",
+  "additionalWork.submitted": "Sent to the customer for approval.",
+  "additionalWork.pendingApproval": "Sent — waiting for a manager to sign off before the customer sees it.",
+  "additionalWork.loadError": "Could not load the upsell catalog. Please try again.",
+  "additionalWork.raiseError": "Could not send this request. Please try again."
 }

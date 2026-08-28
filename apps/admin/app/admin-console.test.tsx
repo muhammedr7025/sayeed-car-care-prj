@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
@@ -55,11 +55,15 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         return [
           { id: "a1", actorId: "u1", action: "priceRule.update", entityType: "PriceRule", entityId: "pr_1", before: null, after: null, createdAt: "2026-08-27T10:00:00.000Z" },
         ];
+      case "admin.upsellItems":
+        return [];
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
       case "admin.createZone":
       case "admin.revenue":
+      case "admin.createUpsellItem":
+      case "admin.updateUpsellItem":
         return {};
       default:
         throw new Error(`unexpected path: ${path}`);
@@ -85,6 +89,8 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /pricing rules/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /zones & societies/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^revenue$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /staff accounts/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /upsell catalog/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -103,9 +109,10 @@ describe("AdminConsole", () => {
   it("adds an add-on through admin.createAddOn", async () => {
     const { responder, calls } = baseResponder();
     renderConsole(responder);
-    fireEvent.change(await screen.findByLabelText(/add-on name/i), { target: { value: "Engine bay" } });
-    fireEvent.change(screen.getByLabelText(/price \(paise\)/i), { target: { value: "50000" } });
-    fireEvent.click(screen.getByRole("button", { name: /add add-on/i }));
+    const catalogRegion = await screen.findByRole("region", { name: /service catalog/i });
+    fireEvent.change(within(catalogRegion).getByLabelText(/add-on name/i), { target: { value: "Engine bay" } });
+    fireEvent.change(within(catalogRegion).getByLabelText(/price \(paise\)/i), { target: { value: "50000" } });
+    fireEvent.click(within(catalogRegion).getByRole("button", { name: /add add-on/i }));
     await waitFor(() =>
       expect(calls.find((c) => c.path === "admin.createAddOn")?.input).toMatchObject({
         name: "Engine bay",
@@ -189,5 +196,39 @@ describe("AdminConsole", () => {
       }),
     );
     expect(await screen.findByText(/account updated/i)).toBeInTheDocument();
+  });
+
+  it("adds an upsell item through admin.createUpsellItem", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.createUpsellItem": () => ({ id: "up_1", name: "Ceramic spot treatment", description: "", minPricePaise: 50_000, maxPricePaise: 150_000, active: true, createdAt: "2026-08-28T00:00:00Z" }),
+    });
+    renderConsole(responder);
+    const upsellRegion = await screen.findByRole("region", { name: /upsell catalog/i });
+    fireEvent.change(within(upsellRegion).getByLabelText(/^name$/i), { target: { value: "Ceramic spot treatment" } });
+    fireEvent.change(within(upsellRegion).getByLabelText(/minimum price/i), { target: { value: "50000" } });
+    fireEvent.change(within(upsellRegion).getByLabelText(/maximum price/i), { target: { value: "150000" } });
+    fireEvent.click(within(upsellRegion).getByRole("button", { name: /^add upsell item$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.createUpsellItem")?.input).toMatchObject({
+        name: "Ceramic spot treatment",
+        minPricePaise: 50000,
+        maxPricePaise: 150000,
+      }),
+    );
+  });
+
+  it("retires an upsell item through admin.updateUpsellItem", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.upsellItems": () => [{ id: "up_1", name: "Ceramic spot treatment", description: "", minPricePaise: 50_000, maxPricePaise: 150_000, active: true, createdAt: "2026-08-28T00:00:00Z" }],
+    });
+    renderConsole(responder);
+    const upsellRegion = screen.getByRole("region", { name: /upsell catalog/i });
+    fireEvent.click(await within(upsellRegion).findByRole("button", { name: /^retire$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.updateUpsellItem")?.input).toEqual({
+        id: "up_1",
+        patch: { active: false },
+      }),
+    );
   });
 });

@@ -358,3 +358,68 @@ describe("ADM-6: staff RBAC", () => {
     ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });
+
+describe("ADM-3: upsell catalog", () => {
+  async function upsellCaller(role: "admin" | "manager" = "admin") {
+    const { createInMemoryUpsellRepo, createInMemoryAuditRepo } = await import("../repos");
+    const upsell = createInMemoryUpsellRepo();
+    const audit = createInMemoryAuditRepo();
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role, zoneIds: [] },
+        repos: makeTestRepos({ upsell, audit }),
+      })
+    );
+    return { api, upsell, audit };
+  }
+
+  it("creates an upsell item with a price band and audits it", async () => {
+    const { api, audit } = await upsellCaller();
+    const created = await api.admin.createUpsellItem({
+      name: "Ceramic spot treatment",
+      description: "",
+      minPricePaise: 50_000,
+      maxPricePaise: 150_000,
+      active: true,
+    });
+    expect(created).toMatchObject({ name: "Ceramic spot treatment", minPricePaise: 50_000, maxPricePaise: 150_000 });
+    expect((await audit.listRecent(10)).map((e) => e.action)).toEqual(["upsellItem.create"]);
+  });
+
+  it("rejects a band where max < min", async () => {
+    const { api } = await upsellCaller();
+    await expect(
+      api.admin.createUpsellItem({ name: "Bad band", description: "", minPricePaise: 100_000, maxPricePaise: 50_000, active: true })
+    ).rejects.toThrow();
+  });
+
+  it("lists every item, active or retired", async () => {
+    const { api } = await upsellCaller();
+    await api.admin.createUpsellItem({ name: "A", description: "", minPricePaise: 1000, maxPricePaise: 2000, active: true });
+    const retired = await api.admin.createUpsellItem({ name: "B", description: "", minPricePaise: 1000, maxPricePaise: 2000, active: true });
+    await api.admin.updateUpsellItem({ id: retired.id, patch: { active: false } });
+    expect((await api.admin.upsellItems()).map((i) => i.name)).toEqual(["A", "B"]);
+  });
+
+  it("rejects an update that would make max < min", async () => {
+    const { api } = await upsellCaller();
+    const item = await api.admin.createUpsellItem({ name: "A", description: "", minPricePaise: 1000, maxPricePaise: 2000, active: true });
+    await expect(
+      api.admin.updateUpsellItem({ id: item.id, patch: { maxPricePaise: 500 } })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("is NOT_FOUND for an unknown item", async () => {
+    const { api } = await upsellCaller();
+    await expect(api.admin.updateUpsellItem({ id: "nope", patch: { active: false } })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("is FORBIDDEN for a manager token", async () => {
+    const { api } = await upsellCaller("manager");
+    await expect(
+      api.admin.createUpsellItem({ name: "A", description: "", minPricePaise: 1000, maxPricePaise: 2000, active: true })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});

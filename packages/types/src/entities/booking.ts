@@ -102,6 +102,7 @@ export const AdditionalWorkRequestSchema = z
     id: IdSchema,
     jobId: IdSchema,
     catalogItemId: IdSchema.optional(),
+    upsellItemId: IdSchema.optional(),
     customDescription: z.string().max(2000).optional(),
     quotedPricePaise: PaiseSchema,
     photoIds: z.array(IdSchema).default([]),
@@ -111,8 +112,11 @@ export const AdditionalWorkRequestSchema = z
     customerRespondedAt: IsoDateTimeSchema.optional(),
     expiresAt: IsoDateTimeSchema,
   })
-  .refine((r) => r.catalogItemId != null || r.customDescription != null, {
-    message: "an additional-work request needs a catalog item or a custom description",
-    path: ["catalogItemId"],
-  });
+  .refine(
+    (r) => r.catalogItemId != null || r.upsellItemId != null || r.customDescription != null,
+    {
+      message: "an additional-work request needs a catalog item, an upsell item, or a custom description",
+      path: ["catalogItemId"],
+    }
+  );
 export type AdditionalWorkRequest = z.infer<typeof AdditionalWorkRequestSchema>;

@@ -6,6 +6,7 @@ function fromRow(row: PrismaRow): AdditionalWorkRequest {
     id: row.id,
     jobId: row.jobId,
     ...(row.catalogItemId != null ? { catalogItemId: row.catalogItemId } : {}),
+    ...(row.upsellItemId != null ? { upsellItemId: row.upsellItemId } : {}),
     ...(row.customDescription != null ? { customDescription: row.customDescription } : {}),
     quotedPricePaise: row.quotedPricePaise,
     photoIds: row.photoIds,
@@ -26,6 +27,7 @@ export function createPrismaAdditionalWorkRepo(prisma: PrismaClient): Additional
           data: {
             jobId: input.jobId,
             catalogItemId: input.catalogItemId ?? null,
+            upsellItemId: input.upsellItemId ?? null,
             customDescription: input.customDescription ?? null,
             quotedPricePaise: input.quotedPricePaise,
             photoIds: input.photoIds ?? [],

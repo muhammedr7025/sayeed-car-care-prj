@@ -38,10 +38,21 @@ async function jobZone(repos: Repos, jobId: string): Promise<string | null> {
 }
 
 export const additionalWorkRouter = router({
+  /** Active upsell items a worker may offer (ADM-3) — what `raise` accepts
+   *  as `upsellItemId`, with the price band the UI should hint at. */
+  upsellCatalog: workerProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.upsell.listActive();
+  }),
+
   /**
    * Worker raises an additional-work request mid-job (AWR-1). The job moves
    * `IN_PROGRESS → ADDITIONAL_WORK` and pauses until the customer responds.
-   * A custom quote over the threshold is flagged `requiresManagerApproval`.
+   * A custom (no catalog/upsell item) quote over the flat threshold is
+   * flagged `requiresManagerApproval`; an upsell-item quote is instead
+   * checked against that item's own price band (ADM-3) — inside the band is
+   * auto-approved regardless of the flat threshold, outside it always needs
+   * a manager, however small the overage.
    */
   raise: workerProcedure
     .input(
@@ -49,12 +60,13 @@ export const additionalWorkRouter = router({
         .object({
           jobId: z.string().min(1),
           catalogItemId: z.string().min(1).optional(),
+          upsellItemId: z.string().min(1).optional(),
           customDescription: z.string().min(1).max(2000).optional(),
           quotedPricePaise: z.number().int().positive(),
           photoIds: z.array(z.string().min(1)).default([]),
         })
-        .refine((i) => i.catalogItemId != null || i.customDescription != null, {
-          message: "give a catalog item or a description",
+        .refine((i) => i.catalogItemId != null || i.upsellItemId != null || i.customDescription != null, {
+          message: "give a catalog item, an upsell item, or a description",
           path: ["catalogItemId"],
         })
     )
@@ -66,13 +78,24 @@ export const additionalWorkRouter = router({
 
       mapTransition(() => assertTransitionAllowed(job.status, "ADDITIONAL_WORK", NO_GUARD));
 
-      const requiresManagerApproval =
-        input.catalogItemId == null && input.quotedPricePaise > MANAGER_APPROVAL_THRESHOLD_PAISE;
+      let requiresManagerApproval: boolean;
+      if (input.upsellItemId != null) {
+        const upsell = await ctx.repos.upsell.getById(input.upsellItemId);
+        if (!upsell || !upsell.active) {
+          throw new TRPCError({ code: "BAD_REQUEST", message: "unknown or retired upsell item" });
+        }
+        requiresManagerApproval =
+          input.quotedPricePaise < upsell.minPricePaise || input.quotedPricePaise > upsell.maxPricePaise;
+      } else {
+        requiresManagerApproval =
+          input.catalogItemId == null && input.quotedPricePaise > MANAGER_APPROVAL_THRESHOLD_PAISE;
+      }
       const expiresAt = new Date(ctx.now() + AUTO_DECLINE_MINUTES * 60_000).toISOString();
 
       const request = await ctx.repos.additionalWork.raise({
         jobId: input.jobId,
         ...(input.catalogItemId ? { catalogItemId: input.catalogItemId } : {}),
+        ...(input.upsellItemId ? { upsellItemId: input.upsellItemId } : {}),
         ...(input.customDescription ? { customDescription: input.customDescription } : {}),
         quotedPricePaise: input.quotedPricePaise,
         photoIds: input.photoIds,

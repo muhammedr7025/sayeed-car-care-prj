@@ -30,6 +30,35 @@ export const AddOnSchema = z.object({
 });
 export type AddOn = z.infer<typeof AddOnSchema>;
 
+const upsellItemFields = {
+  id: IdSchema,
+  name: z.string().min(1),
+  description: z.string().max(2000).default(""),
+  minPricePaise: PaiseSchema,
+  maxPricePaise: PaiseSchema,
+  active: z.boolean().default(true),
+  createdAt: IsoDateTimeSchema,
+};
+const upsellBandValid = (item: { minPricePaise: number; maxPricePaise: number }) =>
+  item.maxPricePaise >= item.minPricePaise;
+const upsellBandRefinement: { message: string; path: string[] } = {
+  message: "maxPricePaise must be >= minPricePaise",
+  path: ["maxPricePaise"],
+};
+
+/** What a worker may pitch mid-job (ADM-3, PRD §9.3) — distinct from the
+ *  primary service tiers. A price band, not a fixed price: `additionalWork.raise`
+ *  only auto-approves a quote that falls in `[minPricePaise, maxPricePaise]`. */
+export const UpsellItemSchema = z.object(upsellItemFields).refine(upsellBandValid, upsellBandRefinement);
+export type UpsellItem = z.infer<typeof UpsellItemSchema>;
+
+/** New-item input (no `id`/`createdAt` yet) — same band invariant (ADM-3). */
+export const NewUpsellItemSchema = z
+  .object(upsellItemFields)
+  .omit({ id: true, createdAt: true })
+  .refine(upsellBandValid, upsellBandRefinement);
+export type NewUpsellItem = z.infer<typeof NewUpsellItemSchema>;
+
 /** PRD §18 `PriceRule` (PRD §11.1). The dynamic-pricing config the Pricing
  *  Engine consumes — surcharges and discounts, each itemised separately. */
 export const PriceRuleSchema = z.discriminatedUnion("kind", [

@@ -301,6 +301,22 @@ model AddOn {
   createdAt   DateTime @default(now())
 }
 
+// What a worker may pitch mid-job (ADM-3) — distinct from the primary
+// ServiceCatalogItem tiers. A price band, not a fixed price: `raise` is only
+// auto-approved when its quote falls in [minPricePaise, maxPricePaise];
+// outside the band needs a manager's sign-off (AWR-1's existing flow).
+model UpsellItem {
+  id             String   @id @default(cuid())
+  name           String
+  description    String   @default("")
+  minPricePaise  Int
+  maxPricePaise  Int
+  active         Boolean  @default(true)
+  createdAt      DateTime @default(now())
+
+  additionalWorkRequests AdditionalWorkRequest[]
+}
+
 // Single-table representation of the PriceRule discriminated union
 // (`@sayyed/types` PriceRuleSchema). Per-kind fields are nullable; the
 // cross-field invariants are enforced by Zod at the application boundary.
@@ -509,6 +525,8 @@ model AdditionalWorkRequest {
   job                     Job                  @relation(fields: [jobId], references: [id], onDelete: Cascade)
   catalogItemId           String?
   catalogItem             ServiceCatalogItem?  @relation(fields: [catalogItemId], references: [id])
+  upsellItemId            String?
+  upsellItem              UpsellItem?          @relation(fields: [upsellItemId], references: [id])
   customDescription       String?
   quotedPricePaise        Int
   photoIds                String[]

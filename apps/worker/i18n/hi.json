@@ -99,5 +99,17 @@
   "consumable.log": "उपयोग दर्ज करें",
   "consumable.logged": "अब तक दर्ज",
   "consumable.loadError": "सामग्री उपयोग लोड नहीं हो सका। कृपया फिर से कोशिश करें।",
-  "consumable.logError": "वह उपयोग दर्ज नहीं हो सका। कृपया फिर से कोशिश करें।"
+  "consumable.logError": "वह उपयोग दर्ज नहीं हो सका। कृपया फिर से कोशिश करें।",
+  "additionalWork.title": "अतिरिक्त काम सुझाएं",
+  "additionalWork.item": "आप क्या पेश कर रहे हैं?",
+  "additionalWork.customOption": "कुछ और (बताएं)",
+  "additionalWork.customDescription": "अतिरिक्त काम का विवरण दें",
+  "additionalWork.price": "उद्धृत मूल्य (पैसे)",
+  "additionalWork.bandHint": "अपेक्षित सीमा:",
+  "additionalWork.submit": "ग्राहक को भेजें",
+  "additionalWork.submitting": "भेजा जा रहा है…",
+  "additionalWork.submitted": "ग्राहक को स्वीकृति के लिए भेजा गया।",
+  "additionalWork.pendingApproval": "भेजा गया — ग्राहक को दिखाने से पहले प्रबंधक की स्वीकृति का इंतज़ार है।",
+  "additionalWork.loadError": "अपसेल कैटलॉग लोड नहीं हो सका। कृपया फिर से कोशिश करें।",
+  "additionalWork.raiseError": "यह अनुरोध नहीं भेजा जा सका। कृपया फिर से कोशिश करें।"
 }
