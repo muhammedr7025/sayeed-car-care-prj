@@ -694,6 +694,7 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
         priceTraceId: draft.priceTraceId,
         totalPaise: draft.totalPaise,
         paymentMode: "PAY_NOW",
+        walletAppliedPaise: draft.walletAppliedPaise ?? 0,
         ...(draft.promoCode ? { promoCode: draft.promoCode } : {}),
         createdAt: new Date().toISOString(),
       };

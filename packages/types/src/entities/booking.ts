@@ -28,6 +28,9 @@ export const BookingSchema = z
     /** PAY-3 — `PAY_NOW` (prepay, default) or `PAY_AFTER` (detailer collects
      *  cash/UPI at completion). */
     paymentMode: PaymentModeSchema.default("PAY_NOW"),
+    /** WAL-4 — wallet credit already folded into `totalPaise` at draft time;
+     *  the matching ledger debit is written only once the booking confirms. */
+    walletAppliedPaise: PaiseSchema.default(0),
     createdAt: IsoDateTimeSchema,
   })
   .refine((b) => Date.parse(b.slotEndsAt) > Date.parse(b.slotStartsAt), {

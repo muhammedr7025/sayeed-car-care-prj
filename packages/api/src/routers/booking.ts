@@ -1,9 +1,9 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { calculatePrice, type PricingSurcharge } from "@sayyed/pricing-engine";
+import { calculatePrice, type PricingSurcharge, type PricingDiscount } from "@sayyed/pricing-engine";
 import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
-import { VehicleSegmentSchema, PaymentModeSchema } from "@sayyed/types";
+import { VehicleSegmentSchema, PaymentModeSchema, InsufficientWalletBalanceError } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
@@ -17,6 +17,9 @@ const createDraftInput = z.object({
   addOnIds: z.array(z.string().min(1)).default([]),
   slotStartsAt: z.string().datetime({ offset: true }),
   promoCode: z.string().min(1).optional(),
+  /** WAL-4 — how much wallet balance to apply; capped server-side at the
+   *  customer's actual balance, never trusted as-is. */
+  walletApplyPaise: z.number().int().nonnegative().optional(),
 });
 
 export const bookingRouter = router({
@@ -61,7 +64,7 @@ export const bookingRouter = router({
   createDraft: protectedProcedure.input(createDraftInput).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
     const customerId = ctx.principal.userId;
-    const { catalog, vehicle, address, booking, promo, priceRule } = ctx.repos;
+    const { catalog, vehicle, address, booking, promo, priceRule, wallet } = ctx.repos;
 
     const service = await catalog.getById(input.serviceId);
     if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
@@ -80,7 +83,7 @@ export const bookingRouter = router({
       throw new TRPCError({ code: "BAD_REQUEST", message: "unknown add-on" });
     }
 
-    let discounts: { code: "PROMO"; promoCode: string; percentOff?: number; amountOffPaise?: number }[] = [];
+    let discounts: PricingDiscount[] = [];
     if (input.promoCode) {
       const found = await promo.findActiveByCode(input.promoCode, ctx.now());
       if (!found) {
@@ -94,6 +97,20 @@ export const bookingRouter = router({
           ...(found.amountOffPaise != null ? { amountOffPaise: found.amountOffPaise } : {}),
         },
       ];
+    }
+
+    // WAL-4 — wallet application at checkout, capped at the customer's real
+    // balance (never trusted from the client). The exact amount actually
+    // used comes back out of `breakdown.discounts` below, since the Pricing
+    // Engine's own clamping can still reduce it further (e.g. a near-free
+    // service with a large balance) — that's what gets debited, not this
+    // requested figure.
+    if (input.walletApplyPaise && input.walletApplyPaise > 0) {
+      const balance = await wallet.balance(customerId);
+      const applied = Math.min(input.walletApplyPaise, balance);
+      if (applied > 0) {
+        discounts = [...discounts, { code: "WALLET_CREDIT", amountPaise: applied }];
+      }
     }
 
     // ADM-2 — active zone / peak-slot surcharge rules feed the Pricing Engine.
@@ -124,6 +141,8 @@ export const bookingRouter = router({
       Date.parse(input.slotStartsAt) + service.durationMinutes * 60_000
     ).toISOString();
 
+    const walletAppliedPaise = -(breakdown.discounts.find((d) => d.code === "WALLET_CREDIT")?.amountPaise ?? 0);
+
     const draft = await booking.createDraft({
       customerId,
       vehicleId: input.vehicleId,
@@ -134,6 +153,7 @@ export const bookingRouter = router({
       slotEndsAt,
       priceTraceId: breakdown.traceId,
       totalPaise: breakdown.totalPaise,
+      ...(walletAppliedPaise > 0 ? { walletAppliedPaise } : {}),
       ...(input.promoCode ? { promoCode: input.promoCode } : {}),
     });
 
@@ -224,6 +244,29 @@ export const bookingRouter = router({
             throw new TRPCError({ code: "PRECONDITION_FAILED", message: `${err.code}: ${err.message}` });
           }
           throw err;
+        }
+        // WAL-4 — nothing has been collected yet for a pay-after booking, so
+        // if the wallet credit priced into `totalPaise` is no longer there
+        // (spent elsewhere since the draft was made), the safe thing is to
+        // fail the confirm rather than silently honor a discount that was
+        // never actually deducted.
+        if (booking.walletAppliedPaise > 0) {
+          try {
+            await ctx.repos.wallet.debit({
+              customerId,
+              amountPaise: booking.walletAppliedPaise,
+              reason: "CHECKOUT_REDEMPTION",
+              refId: booking.id,
+            });
+          } catch (err) {
+            if (err instanceof InsufficientWalletBalanceError) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "your wallet balance has changed since this booking was priced — please rebook",
+              });
+            }
+            throw err;
+          }
         }
         const confirmed = await bookingRepo.confirmPayAfter(booking.id);
         await notify(ctx, "BOOKING_CONFIRMED", booking.id, { paymentMode: "PAY_AFTER" });

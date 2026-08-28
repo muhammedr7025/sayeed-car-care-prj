@@ -406,6 +406,10 @@ model Booking {
   promoCode     String?
   paymentId     String?
   paymentMode   PaymentMode        @default(PAY_NOW)
+  // WAL-4 — wallet credit applied at draft time (already folded into
+  // totalPaise via the Pricing Engine's WALLET_CREDIT discount line); the
+  // matching ledger debit is written only once the booking confirms.
+  walletAppliedPaise Int           @default(0)
   createdAt     DateTime           @default(now())
 
   job      Job?

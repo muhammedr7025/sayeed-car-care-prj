@@ -11,6 +11,7 @@ import {
   createInMemoryPromoRepo,
   createInMemoryPhotoRepo,
   createInMemoryPriceRuleRepo,
+  createInMemoryWalletRepo,
   type InMemorySchedulingSeed,
   type InMemoryPromoSeed,
 } from "../repos";
@@ -57,6 +58,7 @@ function caller(
     ownerOfAddress?: string;
     promos?: InMemoryPromoSeed[];
     priceRules?: PriceRule[];
+    wallet?: ReturnType<typeof createInMemoryWalletRepo>;
   } = {},
 ) {
   const vehicle = over.vehicle ?? suv;
@@ -73,6 +75,7 @@ function caller(
         booking: createInMemoryBookingRepo(),
         promo: createInMemoryPromoRepo(over.promos ?? []),
         priceRule: createInMemoryPriceRuleRepo(over.priceRules ?? []),
+        ...(over.wallet ? { wallet: over.wallet } : {}),
       }),
     })
   );
@@ -200,6 +203,43 @@ describe("booking.createDraft", () => {
     });
     expect(outOfWindow.breakdown.surcharges).toEqual([]);
   });
+
+  it("applies a wallet credit as a discount line (WAL-4)", async () => {
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: CUSTOMER, amountPaise: 100_000, reason: "REFERRAL_CREDIT" });
+
+    const { booking, breakdown } = await caller({ wallet }).booking.createDraft({
+      ...validInput,
+      walletApplyPaise: 100_000,
+    });
+
+    expect(breakdown.discounts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "WALLET_CREDIT", amountPaise: -100_000 })]),
+    );
+    expect(booking.totalPaise).toBe(380_000 + 40_000 - 100_000);
+    expect(booking.walletAppliedPaise).toBe(100_000);
+    // createDraft alone never touches the ledger — only confirm does (WAL-4).
+    expect(await wallet.balance(CUSTOMER)).toBe(100_000);
+  });
+
+  it("caps the applied wallet credit at the customer's actual balance, never the requested amount", async () => {
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: CUSTOMER, amountPaise: 30_000, reason: "REFERRAL_CREDIT" });
+
+    const { booking } = await caller({ wallet }).booking.createDraft({
+      ...validInput,
+      walletApplyPaise: 999_999,
+    });
+
+    expect(booking.walletAppliedPaise).toBe(30_000);
+    expect(booking.totalPaise).toBe(380_000 + 40_000 - 30_000);
+  });
+
+  it("ignores a wallet application when the customer has no balance", async () => {
+    const { booking } = await caller().booking.createDraft({ ...validInput, walletApplyPaise: 50_000 });
+    expect(booking.walletAppliedPaise).toBe(0);
+    expect(booking.totalPaise).toBe(380_000 + 40_000);
+  });
 });
 
 describe("booking.confirm", () => {
@@ -219,6 +259,7 @@ describe("booking.confirm", () => {
     priceTraceId: "pt_x",
     totalPaise: 380_000,
     paymentMode: "PAY_NOW",
+  walletAppliedPaise: 0,
     createdAt: "2026-08-20T00:00:00Z",
     ...over,
   });
@@ -228,6 +269,7 @@ describe("booking.confirm", () => {
     zoneId?: string | null;
     scheduling?: InMemorySchedulingSeed;
     nowMs?: number;
+    wallet?: ReturnType<typeof createInMemoryWalletRepo>;
   } = {}) {
     return createCaller(
       makeTestContext({
@@ -242,6 +284,7 @@ describe("booking.confirm", () => {
             opts.scheduling ?? { activeZoneIds: ["z1"], capacityByZone: { z1: 2 } }
           ),
           booking: createInMemoryBookingRepo([opts.booking ?? draft()]),
+          ...(opts.wallet ? { wallet: opts.wallet } : {}),
         }),
       })
     );
@@ -264,6 +307,51 @@ describe("booking.confirm", () => {
     await expect(
       caller().booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" })
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+
+  it("pay-after (WAL-4): debits the wallet by the amount applied at draft time", async () => {
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: CUSTOMER, amountPaise: 100_000, reason: "REFERRAL_CREDIT" });
+
+    await caller({
+      booking: draft({ walletAppliedPaise: 40_000 }),
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+      wallet,
+    }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" });
+
+    expect(await wallet.balance(CUSTOMER)).toBe(60_000);
+    expect((await wallet.history(CUSTOMER)).at(-1)).toMatchObject({
+      amountPaise: -40_000,
+      reason: "CHECKOUT_REDEMPTION",
+      refId: "bk_1",
+    });
+  });
+
+  it("pay-after (WAL-4): CONFLICT if the wallet balance has since dropped below what was applied", async () => {
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: CUSTOMER, amountPaise: 10_000, reason: "REFERRAL_CREDIT" });
+
+    await expect(
+      caller({
+        booking: draft({ walletAppliedPaise: 40_000 }),
+        scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+        wallet,
+      }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+    // the balance is untouched — a rejected confirm never partially debits.
+    expect(await wallet.balance(CUSTOMER)).toBe(10_000);
+  });
+
+  it("does not touch the wallet at all when no credit was applied", async () => {
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: CUSTOMER, amountPaise: 100_000, reason: "REFERRAL_CREDIT" });
+
+    await caller({
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+      wallet,
+    }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" });
+
+    expect(await wallet.balance(CUSTOMER)).toBe(100_000);
   });
 
   it("pay-now is still the default when no paymentMode is passed", async () => {
@@ -341,6 +429,7 @@ describe("booking.get", () => {
     priceTraceId: "pt_x",
     totalPaise: 380_000,
     paymentMode: "PAY_NOW",
+  walletAppliedPaise: 0,
     createdAt: "2026-08-20T00:00:00Z",
     ...over,
   });

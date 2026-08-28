@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { createHmac } from "node:crypto";
 import type { Booking } from "@sayyed/types";
 import { handleRazorpayWebhook } from "./razorpay";
-import { createInMemoryBookingRepo } from "../repos";
+import { createInMemoryBookingRepo, createInMemoryWalletRepo } from "../repos";
 import { makeTestRepos } from "../testing";
 
 const WEBHOOK_SECRET = "whsec_test";
@@ -27,6 +27,7 @@ const booking = (over: Partial<Booking> = {}): Booking => ({
   priceTraceId: "pt_x",
   totalPaise: 380_000,
   paymentMode: "PAY_NOW",
+  walletAppliedPaise: 0,
   createdAt: "2026-08-20T00:00:00Z",
   ...over,
 });
@@ -73,6 +74,37 @@ describe("handleRazorpayWebhook", () => {
   it("confirms a PENDING_PAYMENT booking on payment.captured", async () => {
     const bookingRepo = createInMemoryBookingRepo([booking()]);
     const repos = makeTestRepos({ booking: bookingRepo });
+    const rawBody = capturedEvent("bk_1");
+
+    const result = await handleRazorpayWebhook({
+      rawBody,
+      signature: sign(rawBody),
+      eventId: "evt_1",
+      webhookSecret: WEBHOOK_SECRET,
+      repos,
+    });
+
+    expect(result).toEqual({ ok: true, processed: true });
+    expect((await bookingRepo.getById("bk_1"))?.status).toBe("CONFIRMED");
+  });
+
+  it("(WAL-4) debits the wallet by the amount applied at draft time once payment is captured", async () => {
+    const bookingRepo = createInMemoryBookingRepo([booking({ walletAppliedPaise: 25_000 })]);
+    const wallet = createInMemoryWalletRepo();
+    await wallet.credit({ customerId: "u1", amountPaise: 25_000, reason: "REFERRAL_CREDIT" });
+    const repos = makeTestRepos({ booking: bookingRepo, wallet });
+    const rawBody = capturedEvent("bk_1");
+
+    await handleRazorpayWebhook({ rawBody, signature: sign(rawBody), eventId: "evt_1", webhookSecret: WEBHOOK_SECRET, repos });
+
+    expect(await wallet.balance("u1")).toBe(0);
+  });
+
+  it("(WAL-4) still confirms the booking even if the wallet debit fails — the customer already paid", async () => {
+    // no credit on the wallet at all — the debit will fail with InsufficientWalletBalanceError.
+    const bookingRepo = createInMemoryBookingRepo([booking({ walletAppliedPaise: 25_000 })]);
+    const wallet = createInMemoryWalletRepo();
+    const repos = makeTestRepos({ booking: bookingRepo, wallet });
     const rawBody = capturedEvent("bk_1");
 
     const result = await handleRazorpayWebhook({

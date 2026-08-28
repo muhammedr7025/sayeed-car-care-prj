@@ -44,6 +44,7 @@ const booking: Booking = {
   priceTraceId: "pt_x",
   totalPaise: 380_000,
   paymentMode: "PAY_NOW",
+  walletAppliedPaise: 0,
   createdAt: "2026-08-20T00:00:00Z",
 };
 

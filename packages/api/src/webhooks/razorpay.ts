@@ -89,5 +89,24 @@ async function applyPaymentCaptured(event: unknown, repos: Repos, notificationSe
   }
 
   await repos.booking.setStatus(bookingId, "CONFIRMED");
+
+  // WAL-4 — Razorpay already collected the wallet-discounted `totalPaise`
+  // before this webhook ever fires, so unlike the pay-after path, a debit
+  // failure here must NOT block confirming a booking the customer already
+  // paid for. A failure just leaves the ledger short of this debit — a
+  // documented reconciliation gap, not a payment-blocking one.
+  if (booking.walletAppliedPaise > 0) {
+    try {
+      await repos.wallet.debit({
+        customerId: booking.customerId,
+        amountPaise: booking.walletAppliedPaise,
+        reason: "CHECKOUT_REDEMPTION",
+        refId: booking.id,
+      });
+    } catch {
+      // swallow — see comment above.
+    }
+  }
+
   await notify({ repos, notificationSender }, "BOOKING_CONFIRMED", bookingId, { paymentMode: "PAY_NOW" });
 }

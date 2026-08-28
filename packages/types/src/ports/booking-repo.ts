@@ -14,6 +14,9 @@ export interface NewBookingDraft {
   priceTraceId: string;
   totalPaise: number;
   promoCode?: string;
+  /** WAL-4 — already folded into `totalPaise`; the matching wallet debit is
+   *  written only once the booking confirms, not at draft time. */
+  walletAppliedPaise?: number;
 }
 
 export interface BookingRepo {
