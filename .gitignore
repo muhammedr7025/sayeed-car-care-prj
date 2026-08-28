@@ -24,6 +24,10 @@ playwright/.cache/
 .env.*.local
 # committed on purpose: local-dev defaults matching docker-compose.yml
 !packages/db/.env
+!apps/customer/.env
+!apps/worker/.env
+!apps/manager/.env
+!apps/admin/.env
 
 # prisma generated client
 packages/db/generated/
@@ -36,3 +40,4 @@ packages/db/generated/
 
 # storybook
 storybook-static/
+docker-compose.override.yml

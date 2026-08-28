@@ -30,6 +30,12 @@ pnpm --filter @sayyed/db db:migrate   # apply migrations
 pnpm --filter @sayyed/db db:studio    # browse data
 ```
 `packages/db/.env` holds the local-dev `DATABASE_URL` (matches `docker-compose.yml`).
+Next.js only reads a `.env` from an app's *own* directory, not the repo root —
+each of `apps/{customer,worker,manager,admin}/.env` carries the same
+`DATABASE_URL` plus a throwaway local `AUTH_SECRET`, so `pnpm dev` and
+`pnpm test:e2e` sign sessions correctly out of the box. Without it, `auth()`
+doesn't error — it silently treats every request as unauthenticated, which
+reads as "the sign-in redirect works" right up until you need a real session.
 
 Plans: [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-Prompt.md)
 (canonical) · [`BUILD-PLAN.md`](./BUILD-PLAN.md) (what's built) ·

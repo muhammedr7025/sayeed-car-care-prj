@@ -12,6 +12,24 @@ concurrency:
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: sayyed
+          POSTGRES_PASSWORD: sayyed
+          POSTGRES_DB: sayyed_e2e
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U sayyed"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://sayyed:sayyed@localhost:5432/sayyed_e2e?schema=public
+      # Every portal's `auth()` needs a real secret — without one, Auth.js
+      # silently treats every request as unauthenticated (no error, no
+      # crash), which would mask a real login flow as a false-pass redirect.
+      AUTH_SECRET: e2e-only-not-a-real-secret-000000000000
     steps:
       - uses: actions/checkout@v4
 
@@ -27,6 +45,9 @@ jobs:
       - run: pnpm install --frozen-lockfile
 
       - run: pnpm exec playwright install --with-deps chromium
+
+      - name: Apply schema to the e2e database
+        run: pnpm --filter @sayyed/db exec prisma db push --skip-generate
 
       - run: pnpm test:e2e
         env:
