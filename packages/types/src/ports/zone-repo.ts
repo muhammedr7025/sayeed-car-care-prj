@@ -7,6 +7,15 @@ export interface ZoneRecord {
   geofence: GeoPoint[];
 }
 
+export interface NewZone {
+  name: string;
+  hubId: string;
+  geofence: GeoPoint[];
+  workerCapacity?: number;
+}
+
 export interface ZoneRepo {
   list(): Promise<ZoneRecord[]>;
+  /** Config-driven zone creation (ADM-4) — a new city needs no code deploy. */
+  create(input: NewZone): Promise<ZoneRecord & { name: string; hubId: string }>;
 }

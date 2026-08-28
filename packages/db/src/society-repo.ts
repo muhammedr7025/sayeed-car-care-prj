@@ -35,5 +35,30 @@ export function createPrismaSocietyRepo(prisma: PrismaClient): SocietyRepo {
       const row = await prisma.society.findUnique({ where: { id } });
       return row ? fromRow(row) : null;
     },
+    async create(input) {
+      return fromRow(await prisma.society.create({ data: toCreateData(input) }));
+    },
+    async createMany(inputs) {
+      // createMany doesn't return rows in Postgres; do it transactionally.
+      const created = await prisma.$transaction(
+        inputs.map((i) => prisma.society.create({ data: toCreateData(i) }))
+      );
+      return created.map(fromRow);
+    },
+  };
+}
+
+function toCreateData(input: Omit<Society, "id" | "createdAt">) {
+  return {
+    name: input.name,
+    zoneId: input.zoneId,
+    line: input.line,
+    pincode: input.pincode,
+    lat: input.geo.lat,
+    lng: input.geo.lng,
+    ...(input.gateContactName != null ? { gateContactName: input.gateContactName } : {}),
+    ...(input.gateContactProxyToken != null ? { gateContactProxyToken: input.gateContactProxyToken } : {}),
+    ...(input.accessProtocol != null ? { accessProtocol: input.accessProtocol } : {}),
+    ...(input.communityDiscountPct != null ? { communityDiscountPct: input.communityDiscountPct } : {}),
   };
 }

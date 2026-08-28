@@ -258,10 +258,17 @@ export function createInMemoryAddressRepo(seed: AddressSeed[] = []): AddressRepo
 
 /** In-memory `ZoneRepo` for tests and local dev. */
 export function createInMemoryZoneRepo(seed: ZoneRecord[] = []): ZoneRepo {
-  const zones = [...seed];
+  const zones: (ZoneRecord & { name?: string; hubId?: string })[] = [...seed];
+  let counter = seed.length;
   return {
     async list() {
       return zones;
+    },
+    async create(input) {
+      counter += 1;
+      const zone = { id: `zone_${counter}`, active: true, geofence: input.geofence, name: input.name, hubId: input.hubId };
+      zones.push(zone);
+      return zone;
     },
   };
 }
@@ -280,6 +287,11 @@ export function createInMemoryWaitlistRepo(): WaitlistRepo & { leads: NewWaitlis
 /** In-memory `SocietyRepo` for tests and local dev. */
 export function createInMemorySocietyRepo(seed: Society[] = []): SocietyRepo {
   const societies = [...seed];
+  let counter = seed.length;
+  const make = (input: Omit<Society, "id" | "createdAt">): Society => {
+    counter += 1;
+    return { ...input, id: `soc_${counter}`, createdAt: new Date().toISOString() };
+  };
   return {
     async listByZone(zoneId) {
       return societies.filter((s) => s.zoneId === zoneId);
@@ -291,6 +303,16 @@ export function createInMemorySocietyRepo(seed: Society[] = []): SocietyRepo {
     },
     async getById(id) {
       return societies.find((s) => s.id === id) ?? null;
+    },
+    async create(input) {
+      const s = make(input);
+      societies.push(s);
+      return s;
+    },
+    async createMany(inputs) {
+      const created = inputs.map(make);
+      societies.push(...created);
+      return created;
     },
   };
 }
@@ -329,9 +351,25 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
 /** In-memory `HubRepo` for tests and local dev. */
 export function createInMemoryHubRepo(seed: HubLocation[] = []): HubRepo {
   const byId = new Map<string, HubLocation>(seed.map((h) => [h.id, h]));
+  const meta = new Map<string, { name: string; managerId: string }>();
+  let counter = seed.length;
   return {
     async getById(id) {
       return byId.get(id) ?? null;
+    },
+    async create({ name, managerId, geo }) {
+      counter += 1;
+      const id = `hub_${counter}`;
+      byId.set(id, { id, geo });
+      meta.set(id, { name, managerId });
+      return { id, name, managerId, geo };
+    },
+    async setManager(hubId, managerId) {
+      const loc = byId.get(hubId);
+      const m = meta.get(hubId);
+      if (!loc || !m) throw new Error(`hub ${hubId} not found`);
+      meta.set(hubId, { ...m, managerId });
+      return { id: hubId, name: m.name, managerId, geo: loc.geo };
     },
   };
 }

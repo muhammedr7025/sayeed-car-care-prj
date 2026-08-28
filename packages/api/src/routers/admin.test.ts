@@ -141,3 +141,78 @@ describe("admin price rules (ADM-2)", () => {
     expect((log[0]!.before as { active: boolean }).active).toBe(true);
   });
 });
+
+describe("admin zone & society setup (ADM-4)", () => {
+  const society = {
+    name: "Prestige Lakeside Habitat",
+    zoneId: "zone_1",
+    line: "Prestige Lakeside Habitat, Varthur Road",
+    pincode: "560103",
+    geo: { lat: 12.9716, lng: 77.5946 },
+  };
+  const manager = {
+    id: "u_mgr",
+    role: "manager" as const,
+    fullName: "Kavya Iyer",
+    phone: "+919886100000",
+    zoneIds: [],
+    verified: true,
+    createdAt: "2026-08-01T00:00:00Z",
+  };
+
+  it("creates a hub, a zone, and a society without a code deploy — each audit-logged", async () => {
+    const { createInMemoryUserRepo } = await import("../repos");
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ user: createInMemoryUserRepo([manager]) }),
+      })
+    );
+
+    const hub = await api.admin.createHub({ name: "Koramangala Hub", managerId: "u_mgr", geo: { lat: 12.93, lng: 77.62 } });
+    const zone = await api.admin.createZone({
+      name: "Koramangala",
+      hubId: hub.id,
+      geofence: [
+        { lat: 12.9, lng: 77.6 },
+        { lat: 12.95, lng: 77.6 },
+        { lat: 12.95, lng: 77.65 },
+      ],
+    });
+    const soc = await api.admin.createSociety({ ...society, zoneId: zone.id });
+
+    expect(hub.managerId).toBe("u_mgr");
+    expect(zone.id).toBeTruthy();
+    expect(soc.name).toBe("Prestige Lakeside Habitat");
+
+    const log = await api.admin.auditLog({ limit: 10 });
+    expect(log.map((e) => e.action)).toEqual(["society.create", "zone.create", "hub.create"]);
+  });
+
+  it("bulk-imports societies and reports the count", async () => {
+    const { createInMemoryUserRepo } = await import("../repos");
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ user: createInMemoryUserRepo([manager]) }),
+      })
+    );
+    const out = await api.admin.bulkImportSocieties({
+      societies: [society, { ...society, name: "Sobha Dream Acres" }],
+    });
+    expect(out.imported).toBe(2);
+  });
+
+  it("rejects a hub manager that isn't a manager account", async () => {
+    const { createInMemoryUserRepo } = await import("../repos");
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ user: createInMemoryUserRepo([{ ...manager, role: "customer" }]) }),
+      })
+    );
+    await expect(
+      api.admin.createHub({ name: "X", managerId: "u_mgr", geo: { lat: 1, lng: 2 } })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+});

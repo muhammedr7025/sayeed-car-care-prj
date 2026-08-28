@@ -12,5 +12,16 @@ export function createPrismaZoneRepo(prisma: PrismaClient): ZoneRepo {
         geofence: row.geofence as GeoPoint[],
       }));
     },
+    async create(input) {
+      const row = await prisma.zone.create({
+        data: {
+          name: input.name,
+          hubId: input.hubId,
+          geofence: input.geofence as unknown as object,
+          ...(input.workerCapacity != null ? { workerCapacity: input.workerCapacity } : {}),
+        },
+      });
+      return { id: row.id, active: row.active, geofence: input.geofence, name: row.name, hubId: row.hubId };
+    },
   };
 }

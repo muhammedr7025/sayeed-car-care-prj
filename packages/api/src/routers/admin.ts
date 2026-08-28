@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { ServiceCatalogItemSchema, AddOnSchema, NewPriceRuleSchema } from "@sayyed/types";
+import { ServiceCatalogItemSchema, AddOnSchema, NewPriceRuleSchema, GeoPointSchema, SocietySchema } from "@sayyed/types";
 import { router, adminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
 
@@ -105,5 +105,69 @@ export const adminRouter = router({
     .query(async ({ ctx, input }) => {
       assertRepos(ctx);
       return ctx.repos.audit.listRecent(input.limit);
+    }),
+
+  // --- ADM-4: zone & society setup (config-driven, no code deploy) ---
+  createHub: adminProcedure
+    .input(z.object({ name: z.string().min(1), managerId: z.string().min(1), geo: GeoPointSchema }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const manager = await ctx.repos.user.findById(input.managerId);
+      if (!manager || manager.role !== "manager") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "hub manager must be a manager account" });
+      }
+      const hub = await ctx.repos.hub.create(input);
+      await audit(ctx.repos, ctx.principal.userId, "hub.create", "Hub", hub.id, null, hub);
+      return hub;
+    }),
+
+  assignHubManager: adminProcedure
+    .input(z.object({ hubId: z.string().min(1), managerId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const manager = await ctx.repos.user.findById(input.managerId);
+      if (!manager || manager.role !== "manager") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "hub manager must be a manager account" });
+      }
+      const hub = await ctx.repos.hub.setManager(input.hubId, input.managerId);
+      await audit(ctx.repos, ctx.principal.userId, "hub.assignManager", "Hub", input.hubId, null, hub);
+      return hub;
+    }),
+
+  createZone: adminProcedure
+    .input(
+      z.object({
+        name: z.string().min(1),
+        hubId: z.string().min(1),
+        geofence: z.array(GeoPointSchema).min(3),
+        workerCapacity: z.number().int().nonnegative().optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const zone = await ctx.repos.zone.create(input);
+      await audit(ctx.repos, ctx.principal.userId, "zone.create", "Zone", zone.id, null, zone);
+      return zone;
+    }),
+
+  createSociety: adminProcedure
+    .input(SocietySchema.omit({ id: true, createdAt: true }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const society = await ctx.repos.society.create(input);
+      await audit(ctx.repos, ctx.principal.userId, "society.create", "Society", society.id, null, society);
+      return society;
+    }),
+
+  bulkImportSocieties: adminProcedure
+    .input(z.object({ societies: z.array(SocietySchema.omit({ id: true, createdAt: true })).min(1).max(500) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const created = await ctx.repos.society.createMany(input.societies);
+      await audit(ctx.repos, ctx.principal.userId, "society.bulkImport", "Society", "*", null, {
+        count: created.length,
+        zoneIds: [...new Set(created.map((s) => s.zoneId))],
+      });
+      return { imported: created.length };
     }),
 });
