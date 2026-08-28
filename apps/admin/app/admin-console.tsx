@@ -1,0 +1,394 @@
+"use client";
+
+import { useState } from "react";
+import { useMutation, useQuery } from "@tanstack/react-query";
+import { Button } from "@sayyed/ui";
+import { useTRPC } from "../lib/trpc";
+
+const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
+const SEGMENTS = ["HATCHBACK", "SEDAN", "SUV", "LUXURY"] as const;
+
+/**
+ * Admin control plane (ADM-1/2/4/5). Every section reads and writes the same
+ * repos the customer/booking flows use — no cache — so a catalog or pricing
+ * edit here lands on the next quote. Every mutation is audit-logged server-side.
+ */
+export function AdminConsole() {
+  return (
+    <main className="portal">
+      <h1>Admin Portal</h1>
+      <CatalogSection />
+      <PricingRulesSection />
+      <ZonesSection />
+      <RevenueSection />
+    </main>
+  );
+}
+
+// --- ADM-1: service catalog + add-ons ---------------------------------------
+
+function CatalogSection() {
+  const trpc = useTRPC();
+  const services = useQuery(trpc.admin.catalogServices.queryOptions());
+  const addOns = useQuery(trpc.admin.catalogAddOns.queryOptions());
+  const updateService = useMutation(trpc.admin.updateService.mutationOptions());
+  const createAddOn = useMutation(trpc.admin.createAddOn.mutationOptions());
+
+  const [name, setName] = useState("");
+  const [price, setPrice] = useState("");
+  const priceNum = Number(price);
+  const canAdd = name.trim() !== "" && price !== "" && Number.isInteger(priceNum) && priceNum > 0;
+
+  return (
+    <section aria-label="Service catalog">
+      <h2>Service catalog</h2>
+      {services.isLoading ? <p role="status">Loading services…</p> : null}
+      {services.error ? <p role="alert">Could not load services.</p> : null}
+      {services.data ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Service</th>
+              <th>Tier</th>
+              {SEGMENTS.map((s) => (
+                <th key={s}>{s}</th>
+              ))}
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {services.data.map((svc) => (
+              <tr key={svc.id}>
+                <td>{svc.name}</td>
+                <td>{svc.tier}</td>
+                {SEGMENTS.map((s) => (
+                  <td key={s}>{rupees(svc.basePriceBySegment[s])}</td>
+                ))}
+                <td>{svc.active ? "Active" : "Retired"}</td>
+                <td>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={async () => {
+                      await updateService.mutateAsync({ id: svc.id, patch: { active: !svc.active } });
+                      await services.refetch();
+                    }}
+                  >
+                    {svc.active ? "Retire" : "Reinstate"}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <h3>Add-ons</h3>
+      {addOns.data ? (
+        <ul aria-label="Add-ons">
+          {addOns.data.map((a) => (
+            <li key={a.id}>
+              {a.name} · {rupees(a.pricePaise)} · {a.active ? "active" : "retired"}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canAdd) return;
+          await createAddOn.mutateAsync({
+            name: name.trim(),
+            description: "",
+            pricePaise: priceNum,
+            active: true,
+          });
+          setName("");
+          setPrice("");
+          await addOns.refetch();
+        }}
+      >
+        <label htmlFor="addon-name">Add-on name</label>
+        <input id="addon-name" value={name} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor="addon-price">Price (paise)</label>
+        <input
+          id="addon-price"
+          inputMode="numeric"
+          value={price}
+          onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))}
+        />
+        <Button type="submit" disabled={!canAdd}>
+          Add add-on
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+// --- ADM-2: dynamic pricing rules + audit log -----------------------------
+
+function PricingRulesSection() {
+  const trpc = useTRPC();
+  const rules = useQuery(trpc.admin.priceRules.queryOptions());
+  const auditLog = useQuery(trpc.admin.auditLog.queryOptions({ limit: 20 }));
+  const updateRule = useMutation(trpc.admin.updatePriceRule.mutationOptions());
+
+  return (
+    <section aria-label="Pricing rules">
+      <h2>Pricing rules</h2>
+      {rules.isLoading ? <p role="status">Loading pricing rules…</p> : null}
+      {rules.data ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Kind</th>
+              <th>Detail</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {rules.data.map((rule) => (
+              <tr key={rule.id}>
+                <td>{rule.kind}</td>
+                <td>{ruleDetail(rule)}</td>
+                <td>{rule.active ? "Active" : "Inactive"}</td>
+                <td>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={async () => {
+                      await updateRule.mutateAsync({ id: rule.id, patch: { active: !rule.active } });
+                      await rules.refetch();
+                      await auditLog.refetch();
+                    }}
+                  >
+                    {rule.active ? "Deactivate" : "Activate"}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <h3>Recent changes</h3>
+      {auditLog.data ? (
+        <ol aria-label="Audit log">
+          {auditLog.data.map((entry) => (
+            <li key={entry.id}>
+              {entry.action} · {entry.entityType} {entry.entityId} ·{" "}
+              {new Date(entry.createdAt).toLocaleString("en-IN")}
+            </li>
+          ))}
+        </ol>
+      ) : null}
+    </section>
+  );
+}
+
+function ruleDetail(rule: {
+  kind: string;
+  amountPaise?: number;
+  percentOff?: number | null;
+  amountOffPaise?: number | null;
+  zoneId?: string;
+  code?: string;
+}): string {
+  if (rule.amountPaise != null) return rupees(rule.amountPaise);
+  if (rule.percentOff != null) return `${rule.percentOff}% off`;
+  if (rule.amountOffPaise != null) return `${rupees(rule.amountOffPaise)} off`;
+  return rule.code ?? "—";
+}
+
+// --- ADM-4: zones & societies -------------------------------------------------
+
+function ZonesSection() {
+  const trpc = useTRPC();
+  const createZone = useMutation(trpc.admin.createZone.mutationOptions());
+  const createSociety = useMutation(trpc.admin.createSociety.mutationOptions());
+  const [zoneName, setZoneName] = useState("");
+  const [hubId, setHubId] = useState("");
+  const [fence, setFence] = useState("12.90,77.55\n12.99,77.55\n12.99,77.65");
+  const [zoneDone, setZoneDone] = useState<string | null>(null);
+  const [zoneErr, setZoneErr] = useState<string | null>(null);
+
+  const points = fence
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((line) => {
+      const parts = line.split(",");
+      return { lat: Number((parts[0] ?? "").trim()), lng: Number((parts[1] ?? "").trim()) };
+    });
+  const fenceValid = points.length >= 3 && points.every((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng));
+  const canCreateZone = zoneName.trim() !== "" && hubId.trim() !== "" && fenceValid;
+
+  return (
+    <section aria-label="Zones and societies">
+      <h2>Zones &amp; societies</h2>
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canCreateZone) return;
+          setZoneErr(null);
+          try {
+            const zone = await createZone.mutateAsync({ name: zoneName.trim(), hubId: hubId.trim(), geofence: points });
+            setZoneDone(zone.id);
+            setZoneName("");
+          } catch (err) {
+            setZoneErr(err instanceof Error ? err.message : "Could not create the zone.");
+          }
+        }}
+      >
+        <label htmlFor="zone-name">Zone name</label>
+        <input id="zone-name" value={zoneName} onChange={(e) => setZoneName(e.target.value)} />
+        <label htmlFor="zone-hub">Hub id</label>
+        <input id="zone-hub" value={hubId} onChange={(e) => setHubId(e.target.value)} />
+        <label htmlFor="zone-fence">Geofence (one &quot;lat,lng&quot; per line, min 3)</label>
+        <textarea id="zone-fence" value={fence} onChange={(e) => setFence(e.target.value)} />
+        {zoneErr ? <p role="alert">{zoneErr}</p> : null}
+        {zoneDone ? <p role="status">Zone {zoneDone} created.</p> : null}
+        <Button type="submit" disabled={!canCreateZone}>
+          Create zone
+        </Button>
+      </form>
+
+      <SocietyForm
+        onCreate={(input) => createSociety.mutateAsync(input)}
+      />
+    </section>
+  );
+}
+
+function SocietyForm({
+  onCreate,
+}: {
+  onCreate: (input: {
+    name: string;
+    zoneId: string;
+    line: string;
+    pincode: string;
+    geo: { lat: number; lng: number };
+  }) => Promise<unknown>;
+}) {
+  const [name, setName] = useState("");
+  const [zoneId, setZoneId] = useState("");
+  const [line, setLine] = useState("");
+  const [pincode, setPincode] = useState("");
+  const [lat, setLat] = useState("");
+  const [lng, setLng] = useState("");
+  const [done, setDone] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const latN = Number(lat);
+  const lngN = Number(lng);
+  const canCreate =
+    name.trim() !== "" &&
+    zoneId.trim() !== "" &&
+    line.trim() !== "" &&
+    /^\d{6}$/.test(pincode) &&
+    Number.isFinite(latN) &&
+    Number.isFinite(lngN);
+
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        if (!canCreate) return;
+        setErr(null);
+        try {
+          await onCreate({ name: name.trim(), zoneId: zoneId.trim(), line: line.trim(), pincode, geo: { lat: latN, lng: lngN } });
+          setDone(true);
+          setName("");
+        } catch (error) {
+          setErr(error instanceof Error ? error.message : "Could not add the society.");
+        }
+      }}
+    >
+      <h3>Add a society</h3>
+      <label htmlFor="soc-name">Name</label>
+      <input id="soc-name" value={name} onChange={(e) => setName(e.target.value)} />
+      <label htmlFor="soc-zone">Zone id</label>
+      <input id="soc-zone" value={zoneId} onChange={(e) => setZoneId(e.target.value)} />
+      <label htmlFor="soc-line">Address line</label>
+      <input id="soc-line" value={line} onChange={(e) => setLine(e.target.value)} />
+      <label htmlFor="soc-pin">Pincode</label>
+      <input
+        id="soc-pin"
+        inputMode="numeric"
+        value={pincode}
+        onChange={(e) => setPincode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+      />
+      <label htmlFor="soc-lat">Latitude</label>
+      <input id="soc-lat" inputMode="decimal" value={lat} onChange={(e) => setLat(e.target.value)} />
+      <label htmlFor="soc-lng">Longitude</label>
+      <input id="soc-lng" inputMode="decimal" value={lng} onChange={(e) => setLng(e.target.value)} />
+      {err ? <p role="alert">{err}</p> : null}
+      {done ? <p role="status">Society added.</p> : null}
+      <Button type="submit" disabled={!canCreate}>
+        Add society
+      </Button>
+    </form>
+  );
+}
+
+// --- ADM-5: revenue dashboard ----------------------------------------------
+
+function RevenueSection() {
+  const trpc = useTRPC();
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const range = from && to ? { from: `${from}T00:00:00+05:30`, to: `${to}T00:00:00+05:30` } : null;
+  const revenue = useQuery({
+    ...trpc.admin.revenue.queryOptions(range ?? { from: "", to: "" }),
+    enabled: range != null,
+  });
+
+  return (
+    <section aria-label="Revenue">
+      <h2>Revenue</h2>
+      <label htmlFor="rev-from">From</label>
+      <input id="rev-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+      <label htmlFor="rev-to">To</label>
+      <input id="rev-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+
+      {revenue.isLoading ? <p role="status">Loading revenue…</p> : null}
+      {revenue.error ? <p role="alert">{revenue.error.message}</p> : null}
+      {revenue.data ? (
+        <>
+          <p>
+            <strong>{rupees(revenue.data.totalPaise)}</strong> across {revenue.data.bookingCount} bookings
+          </p>
+          <h3>By zone</h3>
+          <table>
+            <tbody>
+              {revenue.data.byZone.map((b) => (
+                <tr key={b.key}>
+                  <td>{b.key}</td>
+                  <td>{rupees(b.totalPaise)}</td>
+                  <td>{b.bookingCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <h3>By service</h3>
+          <table>
+            <tbody>
+              {revenue.data.byService.map((b) => (
+                <tr key={b.key}>
+                  <td>{b.key}</td>
+                  <td>{rupees(b.totalPaise)}</td>
+                  <td>{b.bookingCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </>
+      ) : null}
+    </section>
+  );
+}

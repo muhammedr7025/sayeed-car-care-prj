@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { calculatePrice } from "@sayyed/pricing-engine";
+import { calculatePrice, type PricingSurcharge } from "@sayyed/pricing-engine";
 import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
 import { VehicleSegmentSchema, PaymentModeSchema } from "@sayyed/types";
@@ -61,7 +61,7 @@ export const bookingRouter = router({
   createDraft: protectedProcedure.input(createDraftInput).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
     const customerId = ctx.principal.userId;
-    const { catalog, vehicle, address, booking, promo } = ctx.repos;
+    const { catalog, vehicle, address, booking, promo, priceRule } = ctx.repos;
 
     const service = await catalog.getById(input.serviceId);
     if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
@@ -96,11 +96,27 @@ export const bookingRouter = router({
       ];
     }
 
+    // ADM-2 — active zone / peak-slot surcharge rules feed the Pricing Engine.
+    // (The CRUD + audit trail is ADM-2's; this is the surcharge *feed*.)
+    const surcharges: PricingSurcharge[] = [];
+    for (const rule of (await priceRule.list()).filter((r) => r.active)) {
+      if (rule.kind === "ZONE_SURCHARGE" && addr.zoneId && rule.zoneId === addr.zoneId) {
+        surcharges.push({ code: "ZONE_OUT_OF_AREA", amountPaise: rule.amountPaise, label: "Zone surcharge" });
+      }
+      if (rule.kind === "PEAK_SLOT_SURCHARGE") {
+        const startsAt = Date.parse(input.slotStartsAt);
+        if (startsAt >= Date.parse(rule.appliesFrom) && startsAt < Date.parse(rule.appliesTo)) {
+          surcharges.push({ code: "PEAK_SLOT", amountPaise: rule.amountPaise, label: "Peak-slot surcharge" });
+        }
+      }
+    }
+
     const segment = VehicleSegmentSchema.parse(car.segment);
     const breakdown = calculatePrice({
       service: { id: service.id, name: service.name, basePriceBySegment: service.basePriceBySegment },
       segment,
       addOns: addOns.map((a) => ({ id: a.id, name: a.name, pricePaise: a.pricePaise })),
+      surcharges,
       discounts,
     });
 

@@ -1,0 +1,157 @@
+import { describe, it, expect } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
+import { observable } from "@trpc/server/observable";
+import type { AppRouter } from "@sayyed/api";
+import { Providers } from "../lib/providers";
+import { AdminConsole } from "./admin-console";
+
+function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
+  return () =>
+    ({ op }) =>
+      observable((observer) => {
+        Promise.resolve()
+          .then(() => responder(op.path, op.input))
+          .then(
+            (data) => {
+              observer.next({ result: { type: "data", data } });
+              observer.complete();
+            },
+            (err: unknown) => {
+              observer.error(TRPCClientError.from(err instanceof Error ? err : new Error(String(err))));
+            },
+          );
+        return () => {};
+      });
+}
+
+const service = {
+  id: "svc_1",
+  name: "Full Detailing",
+  tier: "FULL_DETAILING",
+  description: "",
+  durationMinutes: 180,
+  inclusions: [],
+  samplePhotoStorageKeys: [],
+  basePriceBySegment: { HATCHBACK: 300_000, SEDAN: 350_000, SUV: 400_000, LUXURY: 500_000 },
+  active: true,
+  createdAt: "2026-08-01T00:00:00.000Z",
+};
+const rule = { id: "pr_1", kind: "ZONE_SURCHARGE", zoneId: "z1", amountPaise: 15_000, active: true };
+
+function baseResponder(overrides: Record<string, unknown> = {}) {
+  const calls: { path: string; input: unknown }[] = [];
+  const responder = (path: string, input: unknown) => {
+    calls.push({ path, input });
+    if (path in overrides) return (overrides as Record<string, (i: unknown) => unknown>)[path]!(input);
+    switch (path) {
+      case "admin.catalogServices":
+        return [service];
+      case "admin.catalogAddOns":
+        return [{ id: "ao_1", name: "Pet hair", description: "", pricePaise: 40_000, active: true }];
+      case "admin.priceRules":
+        return [rule];
+      case "admin.auditLog":
+        return [
+          { id: "a1", actorId: "u1", action: "priceRule.update", entityType: "PriceRule", entityId: "pr_1", before: null, after: null, createdAt: "2026-08-27T10:00:00.000Z" },
+        ];
+      case "admin.updateService":
+      case "admin.updatePriceRule":
+      case "admin.createAddOn":
+      case "admin.createZone":
+      case "admin.revenue":
+        return {};
+      default:
+        throw new Error(`unexpected path: ${path}`);
+    }
+  };
+  return { responder, calls };
+}
+
+function renderConsole(responder: (p: string, i: unknown) => unknown) {
+  const client = createTRPCClient<AppRouter>({ links: [mockLink(responder)] });
+  return render(
+    <Providers client={client}>
+      <AdminConsole />
+    </Providers>,
+  );
+}
+
+describe("AdminConsole", () => {
+  it("renders every section and lists the catalog", async () => {
+    const { responder } = baseResponder();
+    renderConsole(responder);
+    expect(screen.getByRole("heading", { name: /service catalog/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /pricing rules/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /zones & societies/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^revenue$/i })).toBeInTheDocument();
+    expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
+  });
+
+  it("retires a service through admin.updateService", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.click(await screen.findByRole("button", { name: /retire/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.updateService")?.input).toEqual({
+        id: "svc_1",
+        patch: { active: false },
+      }),
+    );
+  });
+
+  it("adds an add-on through admin.createAddOn", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.change(await screen.findByLabelText(/add-on name/i), { target: { value: "Engine bay" } });
+    fireEvent.change(screen.getByLabelText(/price \(paise\)/i), { target: { value: "50000" } });
+    fireEvent.click(screen.getByRole("button", { name: /add add-on/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.createAddOn")?.input).toMatchObject({
+        name: "Engine bay",
+        pricePaise: 50000,
+      }),
+    );
+  });
+
+  it("toggles a pricing rule through admin.updatePriceRule", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.click(await screen.findByRole("button", { name: /deactivate/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.updatePriceRule")?.input).toEqual({
+        id: "pr_1",
+        patch: { active: false },
+      }),
+    );
+  });
+
+  it("creates a zone from the geofence textarea", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/zone name/i), { target: { value: "Indiranagar" } });
+    fireEvent.change(screen.getByLabelText(/hub id/i), { target: { value: "hub_1" } });
+    fireEvent.click(screen.getByRole("button", { name: /create zone/i }));
+    await waitFor(() => {
+      const call = calls.find((c) => c.path === "admin.createZone");
+      expect(call?.input).toMatchObject({ name: "Indiranagar", hubId: "hub_1" });
+      expect((call?.input as { geofence: unknown[] }).geofence).toHaveLength(3);
+    });
+  });
+
+  it("queries revenue once a date range is set", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.revenue": () => ({
+        totalPaise: 1_200_000,
+        bookingCount: 4,
+        byZone: [{ key: "z1", totalPaise: 1_200_000, bookingCount: 4 }],
+        byService: [{ key: "svc_1", totalPaise: 1_200_000, bookingCount: 4 }],
+      }),
+    });
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
+    fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
+    await waitFor(() => expect(calls.some((c) => c.path === "admin.revenue")).toBe(true));
+    expect(await screen.findByText(/across 4 bookings/i)).toBeInTheDocument();
+  });
+});

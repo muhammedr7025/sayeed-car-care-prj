@@ -1,17 +1,13 @@
-import { Button } from "@sayyed/ui";
+import { redirect } from "next/navigation";
+import { auth } from "../auth";
+import { AdminConsole } from "./admin-console";
 
-/**
- * Admin Portal — desktop-first control plane: catalog & Pricing Engine config,
- * zones, workforce, finance, marketing, analytics (PRD §7.3, §11).
- * Every customer-facing price traces back to the Pricing Engine (non-negotiable #3).
- * Scaffold placeholder only.
- */
-export default function Page() {
-  return (
-    <main className="portal">
-      <h1>Sayyed Car Care — Admin Portal</h1>
-      <p>Configure the service catalog, pricing rules, zones and subscription plans.</p>
-      <Button>Open pricing rules</Button>
-    </main>
-  );
+/** `/` (ADM-1/2/4/5) — server-gated on a real admin/super_admin session
+ *  (INF-3); no session redirects to `/sign-in` before any data is fetched. */
+export default async function HomePage() {
+  const session = await auth();
+  if (!session?.user) {
+    redirect("/sign-in");
+  }
+  return <AdminConsole />;
 }

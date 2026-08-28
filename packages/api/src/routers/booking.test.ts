@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem, AddOn, Vehicle, Booking, PhotoAsset } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn, Vehicle, Booking, PhotoAsset, PriceRule } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import {
@@ -10,6 +10,7 @@ import {
   createInMemorySchedulingRepo,
   createInMemoryPromoRepo,
   createInMemoryPhotoRepo,
+  createInMemoryPriceRuleRepo,
   type InMemorySchedulingSeed,
   type InMemoryPromoSeed,
 } from "../repos";
@@ -50,7 +51,14 @@ const suv: Vehicle = {
   createdAt: "2026-08-01T00:00:00Z",
 };
 
-function caller(over: { vehicle?: Vehicle; ownerOfAddress?: string; promos?: InMemoryPromoSeed[] } = {}) {
+function caller(
+  over: {
+    vehicle?: Vehicle;
+    ownerOfAddress?: string;
+    promos?: InMemoryPromoSeed[];
+    priceRules?: PriceRule[];
+  } = {},
+) {
   const vehicle = over.vehicle ?? suv;
   return createCaller(
     makeTestContext({
@@ -64,6 +72,7 @@ function caller(over: { vehicle?: Vehicle; ownerOfAddress?: string; promos?: InM
         ]),
         booking: createInMemoryBookingRepo(),
         promo: createInMemoryPromoRepo(over.promos ?? []),
+        priceRule: createInMemoryPriceRuleRepo(over.priceRules ?? []),
       }),
     })
   );
@@ -156,6 +165,40 @@ describe("booking.createDraft", () => {
     await expect(
       caller({ promos }).booking.createDraft({ ...validInput, promoCode: "PAUSED" })
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("applies an active ZONE_SURCHARGE rule for the address's zone (ADM-2)", async () => {
+    const priceRules: PriceRule[] = [
+      { kind: "ZONE_SURCHARGE", id: "pr_z1", zoneId: "z1", amountPaise: 15_000, active: true },
+      { kind: "ZONE_SURCHARGE", id: "pr_z2", zoneId: "z2", amountPaise: 99_000, active: true },
+      { kind: "ZONE_SURCHARGE", id: "pr_z3", zoneId: "z1", amountPaise: 50_000, active: false },
+    ];
+    const { booking, breakdown } = await caller({ priceRules }).booking.createDraft(validInput);
+    expect(breakdown.surcharges).toEqual([
+      expect.objectContaining({ code: "ZONE_OUT_OF_AREA", amountPaise: 15_000 }),
+    ]);
+    expect(booking.totalPaise).toBe(380_000 + 40_000 + 15_000);
+  });
+
+  it("applies a PEAK_SLOT_SURCHARGE only when the slot falls in its window (ADM-2)", async () => {
+    const priceRules: PriceRule[] = [
+      {
+        kind: "PEAK_SLOT_SURCHARGE",
+        id: "pr_peak",
+        amountPaise: 20_000,
+        appliesFrom: "2026-09-01T00:00:00+05:30",
+        appliesTo: "2026-09-02T00:00:00+05:30",
+        active: true,
+      },
+    ];
+    const inWindow = await caller({ priceRules }).booking.createDraft(validInput);
+    expect(inWindow.booking.totalPaise).toBe(380_000 + 40_000 + 20_000);
+
+    const outOfWindow = await caller({ priceRules }).booking.createDraft({
+      ...validInput,
+      slotStartsAt: "2026-09-05T09:00:00+05:30",
+    });
+    expect(outOfWindow.breakdown.surcharges).toEqual([]);
   });
 });
 
