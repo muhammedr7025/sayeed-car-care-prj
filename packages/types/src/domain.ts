@@ -130,3 +130,14 @@ export const RESTOCK_THRESHOLDS: Record<ConsumableItem, number> = {
   INTERIOR_CLEANER_ML: 4_000,
   TIRE_SHINE_ML: 2_000,
 };
+
+/** Why a wallet ledger entry exists (WAL-1, Phase 2). Every credit/debit is
+ *  traceable back to the flow that caused it — never an unexplained number. */
+export const WALLET_REASONS = [
+  "REFERRAL_CREDIT",
+  "CANCELLATION_CREDIT",
+  "SUBSCRIPTION_TOPUP",
+  "CHECKOUT_REDEMPTION",
+  "ADMIN_ADJUSTMENT",
+] as const;
+export type WalletReason = (typeof WALLET_REASONS)[number];

@@ -144,6 +144,7 @@ model User {
   approvedWorkRequests AdditionalWorkRequest[]
   shifts              Shift[]
   coachingNotes       CoachingNote[] @relation("WorkerCoachingNotes")
+  walletLedgerEntries WalletLedgerEntry[]
 }
 
 model Vehicle {
@@ -571,6 +572,23 @@ model Tip {
   booking     Booking  @relation(fields: [bookingId], references: [id])
   amountPaise Int
   createdAt   DateTime @default(now())
+}
+
+// Append-only wallet ledger (WAL-1, Phase 2). Deliberately no `Wallet.balance`
+// column anywhere in the schema — the absence itself is the guardrail. A
+// customer's balance is always SUM(amountPaise) computed on read
+// (WalletRepo.balance), never a field that could drift from its own history.
+// `amountPaise` is signed: positive = credit, negative = debit.
+model WalletLedgerEntry {
+  id          String   @id @default(cuid())
+  customerId  String
+  customer    User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  amountPaise Int
+  reason      String
+  refId       String?
+  createdAt   DateTime @default(now())
+
+  @@index([customerId])
 }
 
 model Invoice {

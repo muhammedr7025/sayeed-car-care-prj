@@ -28,6 +28,7 @@ import {
   createInMemoryTipRepo,
   createInMemoryConsumableRepo,
   createInMemoryUpsellRepo,
+  createInMemoryWalletRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
 } from "./repos";
@@ -61,6 +62,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     tip: createInMemoryTipRepo(),
     consumable: createInMemoryConsumableRepo(),
     upsell: createInMemoryUpsellRepo(),
+    wallet: createInMemoryWalletRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),

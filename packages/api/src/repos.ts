@@ -69,8 +69,11 @@ import type {
   UpsellRepo,
   UpsellItem,
   UpsellItemPatch,
+  WalletRepo,
+  WalletLedgerEntry,
+  WalletLedgerInput,
 } from "@sayyed/types";
-import { RESTOCK_THRESHOLDS } from "@sayyed/types";
+import { RESTOCK_THRESHOLDS, InsufficientWalletBalanceError } from "@sayyed/types";
 
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -101,6 +104,7 @@ export interface Repos {
   tip: TipRepo;
   consumable: ConsumableRepo;
   upsell: UpsellRepo;
+  wallet: WalletRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1161,6 +1165,53 @@ export function createInMemoryUpsellRepo(seed: UpsellItem[] = []): UpsellRepo & 
       if (index === -1) throw new Error(`upsell item ${id} not found`);
       items[index] = { ...items[index], ...patch } as UpsellItem;
       return items[index] as UpsellItem;
+    },
+  };
+}
+
+/** In-memory `WalletRepo` for tests and local dev (WAL-1..3). */
+export function createInMemoryWalletRepo(
+  seed: WalletLedgerEntry[] = [],
+): WalletRepo & { entries: WalletLedgerEntry[] } {
+  const entries = [...seed];
+  let counter = seed.length;
+
+  function currentBalance(customerId: string): number {
+    return entries.filter((e) => e.customerId === customerId).reduce((sum, e) => sum + e.amountPaise, 0);
+  }
+
+  function write(input: WalletLedgerInput, signedAmount: number): WalletLedgerEntry {
+    counter += 1;
+    const entry: WalletLedgerEntry = {
+      id: `wal_${counter}`,
+      customerId: input.customerId,
+      amountPaise: signedAmount,
+      reason: input.reason,
+      ...(input.refId ? { refId: input.refId } : {}),
+      createdAt: new Date().toISOString(),
+    };
+    entries.push(entry);
+    return entry;
+  }
+
+  return {
+    entries,
+    async balance(customerId) {
+      return currentBalance(customerId);
+    },
+    async history(customerId) {
+      return entries.filter((e) => e.customerId === customerId);
+    },
+    async credit(input) {
+      return write(input, Math.abs(input.amountPaise));
+    },
+    async debit(input) {
+      const requested = Math.abs(input.amountPaise);
+      const available = currentBalance(input.customerId);
+      if (requested > available) {
+        throw new InsufficientWalletBalanceError(input.customerId, available, requested);
+      }
+      return write(input, -requested);
     },
   };
 }

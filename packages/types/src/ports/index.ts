@@ -24,5 +24,6 @@ export * from "./review-repo";
 export * from "./tip-repo";
 export * from "./consumable-repo";
 export * from "./upsell-repo";
+export * from "./wallet-repo";
 export * from "./history-repo";
 export * from "./notification-repo";
