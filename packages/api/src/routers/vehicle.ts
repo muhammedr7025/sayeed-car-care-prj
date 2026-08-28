@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { VehicleSchema } from "@sayyed/types";
+import { nextServiceDue, daysUntilDue, isServiceDue } from "@sayyed/booking-engine";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 
@@ -66,5 +67,34 @@ export const vehicleRouter = router({
         });
       }
       return ctx.repos.vehicle.addPhoto(input.vehicleId, input.storageKey);
+    }),
+
+  /**
+   * A vehicle's service-history timeline + a "next service due" estimate
+   * (HIST-1). Owner-scoped. The cadence estimate is derived from the most
+   * recent completed service (`@sayyed/booking-engine`'s pure
+   * `nextServiceDue`); `null` for a vehicle with no history yet.
+   */
+  history: protectedProcedure
+    .input(z.object({ vehicleId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const vehicle = await ctx.repos.vehicle.getById(input.vehicleId);
+      if (!vehicle) throw new TRPCError({ code: "NOT_FOUND", message: "unknown vehicle" });
+      if (vehicle.ownerId !== ctx.principal.userId) {
+        throw new TRPCError({ code: "FORBIDDEN", message: "not your vehicle" });
+      }
+
+      const timeline = await ctx.repos.history.forVehicle(input.vehicleId);
+      const lastCompletedAtIso = timeline[0]?.completedAtIso ?? null;
+      const dueIso = nextServiceDue({ lastCompletedAtIso });
+      const nowIso = new Date(ctx.now()).toISOString();
+
+      return {
+        timeline,
+        nextServiceDue: dueIso,
+        daysUntilDue: daysUntilDue({ nextDueIso: dueIso, nowIso }),
+        isDue: isServiceDue({ nextDueIso: dueIso, nowIso }),
+      };
     }),
 });

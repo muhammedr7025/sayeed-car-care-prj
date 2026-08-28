@@ -102,6 +102,41 @@ describe("vehicle router", () => {
     });
   });
 
+  it("history returns the vehicle's timeline + a cadence-based next-service-due (HIST-1)", async () => {
+    const { createInMemoryHistoryRepo, createInMemoryVehicleRepo: makeVeh } = await import("../repos");
+    const NOW = Date.parse("2026-11-15T00:00:00Z");
+    const history = createInMemoryHistoryRepo({
+      v1: [
+        { bookingId: "b1", serviceItemId: "wash", serviceName: "Express Wash", totalPaise: 100_000, completedAtIso: "2026-08-01T00:00:00.000Z", invoiceNumber: "INV/2026-27/000001" },
+        { bookingId: "b2", serviceItemId: "detail", serviceName: "Full Detailing", totalPaise: 400_000, completedAtIso: "2026-06-01T00:00:00.000Z", invoiceNumber: null },
+      ],
+    });
+    const caller = createCaller(
+      makeTestContext({
+        principal: { userId: OWNER, role: "customer", zoneIds: [] },
+        now: () => NOW,
+        repos: makeTestRepos({
+          vehicle: makeVeh([{ ...luxurySuv, id: "v1", ownerId: OWNER, createdAt: "2026-01-01T00:00:00Z" }]),
+          history,
+        }),
+      })
+    );
+
+    const out = await caller.vehicle.history({ vehicleId: "v1" });
+    expect(out.timeline.map((e) => e.bookingId)).toEqual(["b1", "b2"]); // newest first
+    // last service 2026-08-01 + 90d default cadence = 2026-10-30; NOW is later → due
+    expect(out.nextServiceDue).toBe("2026-10-30T00:00:00.000Z");
+    expect(out.isDue).toBe(true);
+    expect(out.daysUntilDue).toBeLessThan(0);
+  });
+
+  it("history is FORBIDDEN for another owner's vehicle", async () => {
+    const seed: Vehicle[] = [{ ...luxurySuv, id: "v1", ownerId: "someone_else", createdAt: "2026-08-01T00:00:00Z" }];
+    await expect(createCaller(ctx(seed)).vehicle.history({ vehicleId: "v1" })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
   it("returns NOT_IMPLEMENTED when repositories are not configured", async () => {
     const caller = createCaller(
       makeTestContext({ principal: { userId: OWNER, role: "customer", zoneIds: [] } })

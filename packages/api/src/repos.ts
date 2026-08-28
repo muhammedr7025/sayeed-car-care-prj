@@ -54,6 +54,8 @@ import type {
   AdditionalWorkRequest,
   ReviewRepo,
   Review,
+  HistoryRepo,
+  ServiceHistoryEntry,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -81,6 +83,7 @@ export interface Repos {
   adminReports: AdminReportsRepo;
   additionalWork: AdditionalWorkRepo;
   review: ReviewRepo;
+  history: HistoryRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -966,6 +969,20 @@ export function createInMemoryReviewRepo(seed: Review[] = []): ReviewRepo & { re
         averageRating: mine.length ? mine.reduce((s, r) => s + r.rating, 0) / mine.length : 0,
         tagCounts,
       };
+    },
+  };
+}
+
+/** In-memory `HistoryRepo` seed keyed by vehicle. */
+export interface HistorySeed {
+  [vehicleId: string]: ServiceHistoryEntry[];
+}
+
+/** In-memory `HistoryRepo` for tests and local dev. */
+export function createInMemoryHistoryRepo(seed: HistorySeed = {}): HistoryRepo {
+  return {
+    async forVehicle(vehicleId) {
+      return [...(seed[vehicleId] ?? [])].sort((a, b) => b.completedAtIso.localeCompare(a.completedAtIso));
     },
   };
 }

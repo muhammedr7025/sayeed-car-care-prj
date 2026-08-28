@@ -25,6 +25,7 @@ import {
   createInMemoryAdminReportsRepo,
   createInMemoryAdditionalWorkRepo,
   createInMemoryReviewRepo,
+  createInMemoryHistoryRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -53,6 +54,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     adminReports: createInMemoryAdminReportsRepo(),
     additionalWork: createInMemoryAdditionalWorkRepo(),
     review: createInMemoryReviewRepo(),
+    history: createInMemoryHistoryRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };

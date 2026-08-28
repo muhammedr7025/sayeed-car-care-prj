@@ -37,3 +37,4 @@ export { createPrismaAuditRepo } from "./audit-repo";
 export { createPrismaAdminReportsRepo } from "./admin-reports-repo";
 export { createPrismaAdditionalWorkRepo } from "./additional-work-repo";
 export { createPrismaReviewRepo } from "./review-repo";
+export { createPrismaHistoryRepo } from "./history-repo";
