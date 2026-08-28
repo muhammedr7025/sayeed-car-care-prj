@@ -33,6 +33,7 @@ import {
   createPrismaWalletRepo,
   createPrismaReferralRepo,
   createPrismaPerformanceRepo,
+  createPrismaInventoryRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -89,6 +90,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     wallet: createPrismaWalletRepo(prisma),
     referral: createPrismaReferralRepo(prisma),
     performance: createPrismaPerformanceRepo(prisma),
+    inventory: createPrismaInventoryRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

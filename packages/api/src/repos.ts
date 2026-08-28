@@ -78,8 +78,15 @@ import type {
   NewReferralRedemption,
   PerformanceRepo,
   AdditionalWorkStatus,
+  InventoryRepo,
+  InventoryStockLevel,
 } from "@sayyed/types";
-import { RESTOCK_THRESHOLDS, InsufficientWalletBalanceError, PUNCTUALITY_GRACE_MINUTES } from "@sayyed/types";
+import {
+  RESTOCK_THRESHOLDS,
+  InsufficientWalletBalanceError,
+  PUNCTUALITY_GRACE_MINUTES,
+  InsufficientStockError,
+} from "@sayyed/types";
 
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -113,6 +120,7 @@ export interface Repos {
   wallet: WalletRepo;
   referral: ReferralRepo;
   performance: PerformanceRepo;
+  inventory: InventoryRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1329,6 +1337,42 @@ export function createInMemoryPerformanceRepo(
         punctualityPct,
         upsellConversionPct,
       };
+    },
+  };
+}
+
+/** In-memory `InventoryRepo` for tests and local dev (INV2-1). A (hub, item)
+ *  pair only appears in `levels` once it's been restocked at least once —
+ *  that absence is what makes it "untracked". */
+export function createInMemoryInventoryRepo(seed: InventoryStockLevel[] = []): InventoryRepo {
+  const levels = [...seed];
+
+  return {
+    async levelFor(hubId, item) {
+      const row = levels.find((l) => l.hubId === hubId && l.item === item);
+      return row ? row.quantityOnHand : null;
+    },
+    async levelsForHub(hubId) {
+      return levels.filter((l) => l.hubId === hubId);
+    },
+    async decrement(hubId, item, quantity) {
+      const row = levels.find((l) => l.hubId === hubId && l.item === item);
+      if (!row) return null; // untracked — no constraint
+      if (quantity > row.quantityOnHand) {
+        throw new InsufficientStockError(hubId, item, row.quantityOnHand, quantity);
+      }
+      row.quantityOnHand -= quantity;
+      return row;
+    },
+    async restock(hubId, item, quantity) {
+      const row = levels.find((l) => l.hubId === hubId && l.item === item);
+      if (row) {
+        row.quantityOnHand += quantity;
+        return row;
+      }
+      const created: InventoryStockLevel = { hubId, item, quantityOnHand: quantity };
+      levels.push(created);
+      return created;
     },
   };
 }

@@ -2,7 +2,18 @@ import { describe, it, expect } from "vitest";
 import type { JobQueueEntry } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
-import { createInMemoryJobRepo, createInMemoryConsumableRepo } from "../repos";
+import {
+  createInMemoryJobRepo,
+  createInMemoryConsumableRepo,
+  createInMemoryInventoryRepo,
+  createInMemoryBookingRepo,
+  createInMemoryAddressRepo,
+  createInMemoryZoneRepo,
+  createInMemoryAuditRepo,
+} from "../repos";
+
+const HUB = "hub_1";
+const MANAGER = "u_manager";
 
 const createCaller = createCallerFactory(appRouter);
 const WORKER = "u_worker";
@@ -166,6 +177,142 @@ describe("consumable.zoneUsage", () => {
     );
     await expect(
       api.consumable.zoneUsage({ zoneId: ZONE, from: "2020-01-01T00:00:00+05:30", to: "2099-01-01T00:00:00+05:30" }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("createInMemoryInventoryRepo (INV2-1)", () => {
+  it("is untracked (returns null) until the first restock", async () => {
+    const inventory = createInMemoryInventoryRepo();
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBeNull();
+    expect(await inventory.decrement(HUB, "WAX_ML", 1000)).toBeNull();
+  });
+
+  it("tracks a level once restocked, and decrements never go negative", async () => {
+    const inventory = createInMemoryInventoryRepo();
+    await inventory.restock(HUB, "WAX_ML", 500);
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(500);
+
+    await inventory.decrement(HUB, "WAX_ML", 200);
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(300);
+
+    await expect(inventory.decrement(HUB, "WAX_ML", 400)).rejects.toMatchObject({
+      hubId: HUB,
+      item: "WAX_ML",
+      available: 300,
+      requested: 400,
+    });
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(300); // unchanged on rejection
+  });
+
+  it("accumulates across repeated restocks", async () => {
+    const inventory = createInMemoryInventoryRepo();
+    await inventory.restock(HUB, "SHAMPOO_ML", 100);
+    await inventory.restock(HUB, "SHAMPOO_ML", 50);
+    expect(await inventory.levelFor(HUB, "SHAMPOO_ML")).toBe(150);
+  });
+
+  it("keeps hubs and items independent", async () => {
+    const inventory = createInMemoryInventoryRepo();
+    await inventory.restock(HUB, "WAX_ML", 100);
+    await inventory.restock("hub_2", "WAX_ML", 999);
+    await inventory.restock(HUB, "SHAMPOO_ML", 999);
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(100);
+  });
+});
+
+describe("consumable.logUsage + inventory (INV2-2)", () => {
+  function fullChainCaller(opts: { inventory?: ReturnType<typeof createInMemoryInventoryRepo> } = {}) {
+    const inventory = opts.inventory ?? createInMemoryInventoryRepo();
+    const repos = makeTestRepos({
+      job: createInMemoryJobRepo(jobSeed()),
+      consumable: createInMemoryConsumableRepo(),
+      booking: createInMemoryBookingRepo([
+        {
+          id: "bk_1",
+          customerId: "u_cust",
+          vehicleId: "veh_1",
+          addressId: "addr_1",
+          serviceItemId: "svc",
+          addOnIds: [],
+          slotStartsAt: "2026-08-27T09:00:00+05:30",
+          slotEndsAt: "2026-08-27T12:00:00+05:30",
+          status: "IN_SERVICE",
+          priceTraceId: "pt_x",
+          totalPaise: 380_000,
+          paymentMode: "PAY_NOW",
+          walletAppliedPaise: 0,
+          createdAt: "2026-08-20T00:00:00Z",
+        },
+      ]),
+      address: createInMemoryAddressRepo([{ id: "addr_1", ownerId: "u_cust", zoneId: ZONE }]),
+      zone: createInMemoryZoneRepo([{ id: ZONE, active: true, geofence: [], hubId: HUB }]),
+      inventory,
+    });
+    const worker = createCaller(makeTestContext({ principal: { userId: WORKER, role: "worker", zoneIds: [] }, repos }));
+    const manager = createCaller(
+      makeTestContext({ principal: { userId: MANAGER, role: "manager", zoneIds: [ZONE] }, repos }),
+    );
+    return { worker, manager, inventory };
+  }
+
+  it("decrements a tracked hub's stock when usage is logged", async () => {
+    const { worker, inventory } = fullChainCaller();
+    await inventory.restock(HUB, "WAX_ML", 500);
+
+    await worker.consumable.logUsage({ jobId: "job_1", item: "WAX_ML", quantity: 150 });
+
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(350);
+  });
+
+  it("is PRECONDITION_FAILED when a tracked hub doesn't have enough stock, and logs nothing", async () => {
+    const { worker, inventory } = fullChainCaller();
+    await inventory.restock(HUB, "WAX_ML", 50);
+
+    await expect(
+      worker.consumable.logUsage({ jobId: "job_1", item: "WAX_ML", quantity: 100 }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+
+    expect(await inventory.levelFor(HUB, "WAX_ML")).toBe(50);
+    expect(await worker.consumable.forJob({ jobId: "job_1" })).toEqual([]);
+  });
+
+  it("logs usage unconstrained when the hub has never tracked this item", async () => {
+    const { worker } = fullChainCaller();
+    await expect(
+      worker.consumable.logUsage({ jobId: "job_1", item: "WAX_ML", quantity: 999 }),
+    ).resolves.toBeDefined();
+  });
+
+  it("restock is audit-logged and readable via hubLevels", async () => {
+    const audit = createInMemoryAuditRepo();
+    const repos = makeTestRepos({
+      zone: createInMemoryZoneRepo([{ id: ZONE, active: true, geofence: [], hubId: HUB }]),
+      audit,
+    });
+    const mgr = createCaller(makeTestContext({ principal: { userId: MANAGER, role: "manager", zoneIds: [ZONE] }, repos }));
+
+    const level = await mgr.consumable.restock({ zoneId: ZONE, item: "WAX_ML", quantity: 200 });
+    expect(level).toEqual({ hubId: HUB, item: "WAX_ML", quantityOnHand: 200 });
+
+    const levels = await mgr.consumable.hubLevels({ zoneId: ZONE });
+    expect(levels).toEqual([{ hubId: HUB, item: "WAX_ML", quantityOnHand: 200 }]);
+
+    expect(audit.entries).toHaveLength(1);
+    expect(audit.entries[0]).toMatchObject({ action: "inventory.restock", entityType: "InventoryStock" });
+  });
+
+  it("restock is FORBIDDEN for a zone outside the manager's own zones", async () => {
+    const { manager } = fullChainCaller();
+    await expect(
+      manager.consumable.restock({ zoneId: "zone_other", item: "WAX_ML", quantity: 10 }),
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("restock is FORBIDDEN for a worker token", async () => {
+    const { worker } = fullChainCaller();
+    await expect(
+      worker.consumable.restock({ zoneId: ZONE, item: "WAX_ML", quantity: 10 }),
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

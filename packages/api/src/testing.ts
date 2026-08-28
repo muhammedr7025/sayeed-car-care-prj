@@ -31,6 +31,7 @@ import {
   createInMemoryWalletRepo,
   createInMemoryReferralRepo,
   createInMemoryPerformanceRepo,
+  createInMemoryInventoryRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
 } from "./repos";
@@ -67,6 +68,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     wallet: createInMemoryWalletRepo(),
     referral: createInMemoryReferralRepo(),
     performance: createInMemoryPerformanceRepo(),
+    inventory: createInMemoryInventoryRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),

@@ -247,6 +247,7 @@ model Hub {
 
   zones  Zone[]
   shifts Shift[]
+  inventoryStock InventoryStock[]
 
   @@index([managerId])
 }
@@ -471,6 +472,20 @@ model ConsumableUsage {
 
   @@index([jobId])
   @@index([loggedAt])
+}
+
+// Per-hub, per-item quantity-on-hand (INV2-1, full inventory tracking). A
+// (hub, item) pair with no row here is *untracked* — logging usage against it
+// is unconstrained (INV2-2) until a manager/admin restocks it for the first
+// time, which is the opt-in moment tracking begins. Never negative.
+model InventoryStock {
+  id             String @id @default(cuid())
+  hubId          String
+  hub            Hub    @relation(fields: [hubId], references: [id], onDelete: Cascade)
+  item           String
+  quantityOnHand Int    @default(0)
+
+  @@unique([hubId, item])
 }
 
 /** A manager's coaching note on a worker, tied to the job that prompted it (MGR-3). */
