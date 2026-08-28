@@ -27,6 +27,12 @@ function makeUserRepo(seed: User[] = []): UserRepo & { created: unknown[] } {
     async updateProfile() {
       throw new Error("unexpected: staff portals do not edit profiles here");
     },
+    async createStaff() {
+      throw new Error("unexpected: staff portals do not provision accounts here");
+    },
+    async updateRole() {
+      throw new Error("unexpected: staff portals do not change roles here");
+    },
     async createCustomer(input) {
       // Never expected to be called from the Manager Portal — no self-signup.
       created.push(input);

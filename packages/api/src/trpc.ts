@@ -56,3 +56,14 @@ export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx });
 });
+
+/** Requires `super_admin` specifically (ADM-6 — creating staff accounts and
+ *  changing roles/zones is a step up from ordinary catalog/pricing admin
+ *  work, so a plain `admin` gets FORBIDDEN here even though `adminProcedure`
+ *  would let them through). */
+export const superAdminProcedure = adminProcedure.use(({ ctx, next }) => {
+  if (ctx.principal.role !== "super_admin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: "only a super_admin may manage staff accounts" });
+  }
+  return next({ ctx });
+});

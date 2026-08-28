@@ -7,6 +7,12 @@ import { useTRPC } from "../lib/trpc";
 
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 const SEGMENTS = ["HATCHBACK", "SEDAN", "SUV", "LUXURY"] as const;
+const STAFF_ROLES = ["worker", "manager", "admin", "super_admin"] as const;
+const parseZoneIds = (raw: string): string[] =>
+  raw
+    .split(",")
+    .map((z) => z.trim())
+    .filter(Boolean);
 
 /**
  * Admin control plane (ADM-1/2/4/5). Every section reads and writes the same
@@ -21,6 +27,7 @@ export function AdminConsole() {
       <PricingRulesSection />
       <ZonesSection />
       <RevenueSection />
+      <StaffSection />
     </main>
   );
 }
@@ -389,6 +396,129 @@ function RevenueSection() {
           </table>
         </>
       ) : null}
+    </section>
+  );
+}
+
+// --- ADM-6: RBAC — staff accounts, zone assignment, role changes -----------
+
+function StaffSection() {
+  const trpc = useTRPC();
+  const createStaff = useMutation(trpc.admin.createStaffAccount.mutationOptions());
+  const updateRole = useMutation(trpc.admin.updateStaffRole.mutationOptions());
+
+  const [phone, setPhone] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState<(typeof STAFF_ROLES)[number]>("worker");
+  const [zoneIds, setZoneIds] = useState("");
+  const [createErr, setCreateErr] = useState<string | null>(null);
+  const [createdId, setCreatedId] = useState<string | null>(null);
+
+  const canCreate = /^\+91[6-9]\d{9}$/.test(phone) && fullName.trim() !== "";
+
+  const [userId, setUserId] = useState("");
+  const [newRole, setNewRole] = useState<(typeof STAFF_ROLES)[number]>("manager");
+  const [newZoneIds, setNewZoneIds] = useState("");
+  const [updateErr, setUpdateErr] = useState<string | null>(null);
+  const [updateOk, setUpdateOk] = useState(false);
+
+  return (
+    <section aria-label="Staff accounts">
+      <h2>Staff accounts</h2>
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canCreate) return;
+          setCreateErr(null);
+          setCreatedId(null);
+          try {
+            const created = await createStaff.mutateAsync({
+              phone,
+              fullName: fullName.trim(),
+              role,
+              zoneIds: parseZoneIds(zoneIds),
+            });
+            setCreatedId(created.id);
+            setPhone("");
+            setFullName("");
+            setZoneIds("");
+          } catch (err) {
+            setCreateErr(err instanceof Error ? err.message : "Could not create this account.");
+          }
+        }}
+      >
+        <h3>Create a staff account</h3>
+        <label htmlFor="staff-phone">Phone (+91XXXXXXXXXX)</label>
+        <input id="staff-phone" value={phone} onChange={(e) => setPhone(e.target.value)} />
+        <label htmlFor="staff-name">Full name</label>
+        <input id="staff-name" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+        <label htmlFor="staff-role">Role</label>
+        <select id="staff-role" value={role} onChange={(e) => setRole(e.target.value as (typeof STAFF_ROLES)[number])}>
+          {STAFF_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        {role === "manager" ? (
+          <>
+            <label htmlFor="staff-zones">Zone ids (comma-separated)</label>
+            <input id="staff-zones" value={zoneIds} onChange={(e) => setZoneIds(e.target.value)} />
+          </>
+        ) : null}
+        {createErr ? <p role="alert">{createErr}</p> : null}
+        {createdId ? <p role="status">Account {createdId} created.</p> : null}
+        <Button type="submit" disabled={!canCreate}>
+          Create account
+        </Button>
+      </form>
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (userId.trim() === "") return;
+          setUpdateErr(null);
+          setUpdateOk(false);
+          try {
+            await updateRole.mutateAsync({
+              userId: userId.trim(),
+              role: newRole,
+              zoneIds: newRole === "manager" ? parseZoneIds(newZoneIds) : undefined,
+            });
+            setUpdateOk(true);
+          } catch (err) {
+            setUpdateErr(err instanceof Error ? err.message : "Could not update this account.");
+          }
+        }}
+      >
+        <h3>Change a role or zone assignment</h3>
+        <label htmlFor="role-user-id">User id</label>
+        <input id="role-user-id" value={userId} onChange={(e) => setUserId(e.target.value)} />
+        <label htmlFor="role-new-role">New role</label>
+        <select
+          id="role-new-role"
+          value={newRole}
+          onChange={(e) => setNewRole(e.target.value as (typeof STAFF_ROLES)[number])}
+        >
+          {STAFF_ROLES.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        {newRole === "manager" ? (
+          <>
+            <label htmlFor="role-new-zones">New zone ids (comma-separated)</label>
+            <input id="role-new-zones" value={newZoneIds} onChange={(e) => setNewZoneIds(e.target.value)} />
+          </>
+        ) : null}
+        {updateErr ? <p role="alert">{updateErr}</p> : null}
+        {updateOk ? <p role="status">Account updated.</p> : null}
+        <Button type="submit" disabled={userId.trim() === ""}>
+          Update account
+        </Button>
+      </form>
     </section>
   );
 }

@@ -389,6 +389,33 @@ export function createInMemoryUserRepo(seed: User[] = []): UserRepo {
       byId.set(user.id, user);
       return user;
     },
+    async createStaff({ phone, fullName, role, zoneIds }) {
+      counter += 1;
+      const user: User = {
+        id: `usr_${counter}`,
+        role,
+        fullName,
+        phone,
+        zoneIds: zoneIds ?? [],
+        verified: true,
+        createdAt: new Date().toISOString(),
+      };
+      byPhone.set(phone, user);
+      byId.set(user.id, user);
+      return user;
+    },
+    async updateRole(id, patch) {
+      const current = byId.get(id);
+      if (!current) throw new Error(`no user ${id}`);
+      const next: User = {
+        ...current,
+        ...(patch.role !== undefined ? { role: patch.role } : {}),
+        ...(patch.zoneIds !== undefined ? { zoneIds: patch.zoneIds } : {}),
+      };
+      byId.set(id, next);
+      byPhone.set(next.phone, next);
+      return next;
+    },
   };
 }
 

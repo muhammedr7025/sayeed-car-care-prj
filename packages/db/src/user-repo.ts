@@ -48,5 +48,23 @@ export function createPrismaUserRepo(prisma: PrismaClient): UserRepo {
         })
       );
     },
+    async createStaff({ phone, fullName, role, zoneIds }) {
+      return fromRow(
+        await prisma.user.create({
+          data: { phone, fullName, role, zoneIds: zoneIds ?? [], verified: true },
+        })
+      );
+    },
+    async updateRole(id, patch) {
+      return fromRow(
+        await prisma.user.update({
+          where: { id },
+          data: {
+            ...(patch.role !== undefined ? { role: patch.role } : {}),
+            ...(patch.zoneIds !== undefined ? { zoneIds: patch.zoneIds } : {}),
+          },
+        })
+      );
+    },
   };
 }

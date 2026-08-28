@@ -253,3 +253,108 @@ describe("admin.revenue (ADM-5)", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
   });
 });
+
+describe("ADM-6: staff RBAC", () => {
+  async function staffCaller(role: "admin" | "super_admin" | "manager" | "customer" = "super_admin") {
+    const { createInMemoryUserRepo, createInMemoryAuditRepo } = await import("../repos");
+    const user = createInMemoryUserRepo();
+    const audit = createInMemoryAuditRepo();
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_super", role, zoneIds: [] },
+        repos: makeTestRepos({ user, audit }),
+      })
+    );
+    return { api, user, audit };
+  }
+
+  it("creates a manager account and audits it", async () => {
+    const { api, audit } = await staffCaller();
+    const created = await api.admin.createStaffAccount({
+      phone: "+919886100000",
+      fullName: "Kavya Iyer",
+      role: "manager",
+      zoneIds: ["zone_koramangala"],
+    });
+    expect(created).toMatchObject({ role: "manager", fullName: "Kavya Iyer", zoneIds: ["zone_koramangala"] });
+    expect((await audit.listRecent(10)).map((e) => e.action)).toEqual(["staff.create"]);
+  });
+
+  it("rejects creating a second account on an already-registered phone", async () => {
+    const { api } = await staffCaller();
+    await api.admin.createStaffAccount({ phone: "+919886100000", fullName: "A", role: "worker", zoneIds: [] });
+    await expect(
+      api.admin.createStaffAccount({ phone: "+919886100000", fullName: "B", role: "manager", zoneIds: [] })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("is FORBIDDEN for a plain admin — only super_admin may provision staff", async () => {
+    const { api } = await staffCaller("admin");
+    await expect(
+      api.admin.createStaffAccount({ phone: "+919886100000", fullName: "A", role: "worker", zoneIds: [] })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("is FORBIDDEN for a manager or customer token", async () => {
+    for (const role of ["manager", "customer"] as const) {
+      const { api } = await staffCaller(role);
+      await expect(
+        api.admin.createStaffAccount({ phone: "+919886100000", fullName: "A", role: "worker", zoneIds: [] })
+      ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    }
+  });
+
+  it("changes a manager's zones and audits the before/after", async () => {
+    const { api, user, audit } = await staffCaller();
+    const created = await api.admin.createStaffAccount({
+      phone: "+919886100000",
+      fullName: "Kavya Iyer",
+      role: "manager",
+      zoneIds: ["zone_koramangala"],
+    });
+    const updated = await api.admin.updateStaffRole({ userId: created.id, zoneIds: ["zone_indiranagar"] });
+    expect(updated.zoneIds).toEqual(["zone_indiranagar"]);
+    expect(await user.findById(created.id)).toMatchObject({ zoneIds: ["zone_indiranagar"] });
+
+    const entries = await audit.listRecent(10);
+    expect(entries.map((e) => e.action)).toEqual(["staff.roleChange", "staff.create"]);
+    expect(entries[0]).toMatchObject({
+      before: { role: "manager", zoneIds: ["zone_koramangala"] },
+      after: { role: "manager", zoneIds: ["zone_indiranagar"] },
+    });
+  });
+
+  it("promotes a worker to manager", async () => {
+    const { api } = await staffCaller();
+    const created = await api.admin.createStaffAccount({
+      phone: "+919886100000",
+      fullName: "Asha Rao",
+      role: "worker",
+      zoneIds: [],
+    });
+    const updated = await api.admin.updateStaffRole({ userId: created.id, role: "manager", zoneIds: ["z1"] });
+    expect(updated.role).toBe("manager");
+  });
+
+  it("is NOT_FOUND for an unknown account", async () => {
+    const { api } = await staffCaller();
+    await expect(api.admin.updateStaffRole({ userId: "nope", role: "manager" })).rejects.toMatchObject({
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("refuses to turn a customer into staff through this endpoint", async () => {
+    const { api, user } = await staffCaller();
+    const customer = await user.createCustomer({ phone: "+919886199999" });
+    await expect(
+      api.admin.updateStaffRole({ userId: customer.id, role: "manager" })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(
+      anon.admin.createStaffAccount({ phone: "+919886100000", fullName: "A", role: "worker", zoneIds: [] })
+    ).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});

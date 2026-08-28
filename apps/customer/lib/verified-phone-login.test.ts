@@ -37,6 +37,12 @@ function makeUserRepo(): UserRepo & { created: { phone: string; fullName?: strin
     async updateProfile() {
       throw new Error("unexpected: sign-in flow does not edit profiles");
     },
+    async createStaff() {
+      throw new Error("unexpected: sign-in flow does not provision accounts");
+    },
+    async updateRole() {
+      throw new Error("unexpected: sign-in flow does not change roles");
+    },
     async createCustomer(input) {
       created.push(input);
       const record = { ...user(input.phone), fullName: input.fullName ?? "New Customer" };

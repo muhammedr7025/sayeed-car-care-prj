@@ -1,8 +1,20 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { ServiceCatalogItemSchema, AddOnSchema, NewPriceRuleSchema, GeoPointSchema, SocietySchema } from "@sayyed/types";
-import { router, adminProcedure } from "../trpc";
+import {
+  ServiceCatalogItemSchema,
+  AddOnSchema,
+  NewPriceRuleSchema,
+  GeoPointSchema,
+  SocietySchema,
+  PhoneE164Schema,
+} from "@sayyed/types";
+import { router, adminProcedure, superAdminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
+
+/** ADM-6 — staff roles a `super_admin` may provision or move an account
+ *  into. `customer` is deliberately excluded: that path is self-service only
+ *  (AUTH-3), never admin-provisioned. */
+const StaffRoleSchema = z.enum(["worker", "manager", "admin", "super_admin"]);
 
 const NewServiceSchema = ServiceCatalogItemSchema.omit({ id: true, createdAt: true });
 const ServicePatchSchema = NewServiceSchema.partial();
@@ -185,5 +197,66 @@ export const adminRouter = router({
         throw new TRPCError({ code: "BAD_REQUEST", message: "`to` must be after `from`" });
       }
       return ctx.repos.adminReports.revenueSummary({ fromIso: input.from, toIso: input.to });
+    }),
+
+  // --- ADM-6: RBAC — staff provisioning, zone assignment, role changes ---
+
+  /** Provisions a worker/manager/admin/super_admin account (ADM-6) — the
+   *  only path that can create a non-customer `User`. `super_admin`-gated:
+   *  ordinary catalog/pricing admins may not mint new admin accounts. */
+  createStaffAccount: superAdminProcedure
+    .input(
+      z.object({
+        phone: PhoneE164Schema,
+        fullName: z.string().min(1).max(120),
+        role: StaffRoleSchema,
+        zoneIds: z.array(z.string().min(1)).default([]),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      if (await ctx.repos.user.findByPhone(input.phone)) {
+        throw new TRPCError({ code: "CONFLICT", message: "an account already exists for this phone number" });
+      }
+      const created = await ctx.repos.user.createStaff(input);
+      await audit(ctx.repos, ctx.principal.userId, "staff.create", "User", created.id, null, {
+        role: created.role,
+        zoneIds: created.zoneIds,
+      });
+      return created;
+    }),
+
+  /** Changes an existing staff account's role and/or zone assignments
+   *  (ADM-6). Every change is audit-logged with the before/after role and
+   *  zones — this is the "audit log of role changes" the ticket asks for. */
+  updateStaffRole: superAdminProcedure
+    .input(
+      z.object({
+        userId: z.string().min(1),
+        role: StaffRoleSchema.optional(),
+        zoneIds: z.array(z.string().min(1)).optional(),
+      })
+    )
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const existing = await ctx.repos.user.findById(input.userId);
+      if (!existing) throw new TRPCError({ code: "NOT_FOUND", message: "unknown account" });
+      if (existing.role === "customer") {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "cannot turn a customer into staff this way" });
+      }
+      const updated = await ctx.repos.user.updateRole(input.userId, {
+        role: input.role,
+        zoneIds: input.zoneIds,
+      });
+      await audit(
+        ctx.repos,
+        ctx.principal.userId,
+        "staff.roleChange",
+        "User",
+        input.userId,
+        { role: existing.role, zoneIds: existing.zoneIds },
+        { role: updated.role, zoneIds: updated.zoneIds }
+      );
+      return updated;
     }),
 });

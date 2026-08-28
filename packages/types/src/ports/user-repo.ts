@@ -1,4 +1,5 @@
 import type { User } from "../entities/identity";
+import type { Role } from "../domain";
 
 /**
  * Persistence port for `User` accounts (PRD §8.1, §9.1; AUTH-3).
@@ -19,4 +20,16 @@ export interface UserRepo {
     id: string,
     patch: { fullName?: string; email?: string | null },
   ): Promise<User>;
+  /** ADM-6 — a `super_admin` provisioning a staff account (worker, manager,
+   *  admin, or another super_admin). The only path that can create a
+   *  non-customer `User`; `zoneIds` is meaningful for `manager` only. */
+  createStaff(input: {
+    phone: string;
+    fullName: string;
+    role: Exclude<Role, "customer">;
+    zoneIds?: string[];
+  }): Promise<User>;
+  /** ADM-6 — changes an existing account's role and/or (for a manager) its
+   *  zone assignments. Omitting a field leaves it untouched. */
+  updateRole(id: string, patch: { role?: Exclude<Role, "customer">; zoneIds?: string[] }): Promise<User>;
 }

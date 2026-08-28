@@ -154,4 +154,40 @@ describe("AdminConsole", () => {
     await waitFor(() => expect(calls.some((c) => c.path === "admin.revenue")).toBe(true));
     expect(await screen.findByText(/across 4 bookings/i)).toBeInTheDocument();
   });
+
+  it("creates a staff account through admin.createStaffAccount", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.createStaffAccount": () => ({ id: "usr_9", role: "worker", fullName: "Asha Rao", phone: "+919886100000", zoneIds: [], verified: true, createdAt: "2026-08-28T00:00:00Z" }),
+    });
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/phone \(\+91/i), { target: { value: "+919886100000" } });
+    fireEvent.change(screen.getByLabelText(/full name/i), { target: { value: "Asha Rao" } });
+    fireEvent.click(screen.getByRole("button", { name: /^create account$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.createStaffAccount")?.input).toMatchObject({
+        phone: "+919886100000",
+        fullName: "Asha Rao",
+        role: "worker",
+      }),
+    );
+    expect(await screen.findByText(/usr_9 created/i)).toBeInTheDocument();
+  });
+
+  it("changes a role/zone assignment through admin.updateStaffRole", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.updateStaffRole": () => ({ id: "usr_9", role: "manager", fullName: "Asha Rao", phone: "+919886100000", zoneIds: ["z1"], verified: true, createdAt: "2026-08-28T00:00:00Z" }),
+    });
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/user id/i), { target: { value: "usr_9" } });
+    fireEvent.change(screen.getByLabelText(/^new zone ids/i), { target: { value: "z1" } });
+    fireEvent.click(screen.getByRole("button", { name: /^update account$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.updateStaffRole")?.input).toEqual({
+        userId: "usr_9",
+        role: "manager",
+        zoneIds: ["z1"],
+      }),
+    );
+    expect(await screen.findByText(/account updated/i)).toBeInTheDocument();
+  });
 });
