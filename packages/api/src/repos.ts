@@ -50,6 +50,8 @@ import type {
   AuditEntry,
   AdminReportsRepo,
   RevenueBucket,
+  AdditionalWorkRepo,
+  AdditionalWorkRequest,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -75,6 +77,7 @@ export interface Repos {
   priceRule: PriceRuleRepo;
   audit: AuditRepo;
   adminReports: AdminReportsRepo;
+  additionalWork: AdditionalWorkRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -862,6 +865,66 @@ export function createInMemoryAdminReportsRepo(seed: RevenueBookingSeed[] = []):
         byZone: bucket((r) => r.zoneId),
         byService: bucket((r) => r.serviceItemId),
       };
+    },
+  };
+}
+
+/** In-memory `AdditionalWorkRepo` for tests and local dev. */
+export function createInMemoryAdditionalWorkRepo(
+  seed: AdditionalWorkRequest[] = []
+): AdditionalWorkRepo & { requests: AdditionalWorkRequest[] } {
+  const requests = [...seed];
+  let counter = seed.length;
+  return {
+    requests,
+    async raise(input) {
+      counter += 1;
+      const req: AdditionalWorkRequest = {
+        id: `awr_${counter}`,
+        jobId: input.jobId,
+        ...(input.catalogItemId ? { catalogItemId: input.catalogItemId } : {}),
+        ...(input.customDescription ? { customDescription: input.customDescription } : {}),
+        quotedPricePaise: input.quotedPricePaise,
+        photoIds: input.photoIds ?? [],
+        status: "PENDING",
+        requiresManagerApproval: input.requiresManagerApproval,
+        expiresAt: input.expiresAt,
+      };
+      requests.push(req);
+      return req;
+    },
+    async getById(id) {
+      return requests.find((r) => r.id === id) ?? null;
+    },
+    async listForJob(jobId) {
+      return requests.filter((r) => r.jobId === jobId);
+    },
+    async setStatus(id, status, patch) {
+      const idx = requests.findIndex((r) => r.id === id);
+      if (idx === -1) throw new Error(`additional-work request ${id} not found`);
+      requests[idx] = {
+        ...requests[idx],
+        status,
+        ...(patch?.customerRespondedAt ? { customerRespondedAt: patch.customerRespondedAt } : {}),
+      } as AdditionalWorkRequest;
+      return requests[idx] as AdditionalWorkRequest;
+    },
+    async setManagerApproved(id, managerId) {
+      const idx = requests.findIndex((r) => r.id === id);
+      if (idx === -1) throw new Error(`additional-work request ${id} not found`);
+      requests[idx] = { ...requests[idx], managerApprovedById: managerId } as AdditionalWorkRequest;
+      return requests[idx] as AdditionalWorkRequest;
+    },
+    async expireStale(nowIso) {
+      const now = Date.parse(nowIso);
+      let n = 0;
+      for (const r of requests) {
+        if (r.status === "PENDING" && Date.parse(r.expiresAt) <= now) {
+          r.status = "EXPIRED";
+          n += 1;
+        }
+      }
+      return n;
     },
   };
 }

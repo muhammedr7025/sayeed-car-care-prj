@@ -1,0 +1,176 @@
+import { describe, it, expect } from "vitest";
+import type { Booking } from "@sayyed/types";
+import { appRouter, createCallerFactory } from "../index";
+import { makeTestContext, makeTestRepos } from "../testing";
+import {
+  createInMemoryJobRepo,
+  createInMemoryBookingRepo,
+  createInMemoryAddressRepo,
+  createInMemoryAdditionalWorkRepo,
+} from "../repos";
+
+const createCaller = createCallerFactory(appRouter);
+const WORKER = "u_worker";
+const CUSTOMER = "u_cust";
+const MANAGER = "u_manager";
+const ZONE = "zone_1";
+const NOW = Date.parse("2026-08-27T10:00:00Z");
+
+const booking: Booking = {
+  id: "bk_1",
+  customerId: CUSTOMER,
+  vehicleId: "veh_1",
+  addressId: "addr_1",
+  serviceItemId: "svc",
+  addOnIds: [],
+  slotStartsAt: "2026-08-27T09:00:00+05:30",
+  slotEndsAt: "2026-08-27T12:00:00+05:30",
+  status: "IN_SERVICE",
+  priceTraceId: "pt_x",
+  totalPaise: 380_000,
+  paymentMode: "PAY_NOW",
+  createdAt: "2026-08-20T00:00:00Z",
+};
+
+const jobEntry = (over: Record<string, unknown> = {}) => ({
+  jobId: "job_1",
+  bookingId: "bk_1",
+  workerId: WORKER,
+  status: "IN_PROGRESS" as const,
+  slotStartsAt: "2026-08-27T09:00:00+05:30",
+  customerDisplayName: "",
+  customerPhone: "",
+  vehicleSegment: "SUV" as const,
+  vehicleMakeModel: "",
+  addressLine: "",
+  addressGeo: { lat: 0, lng: 0 },
+  serviceItemId: "svc",
+  ...over,
+});
+
+function makeApis(over: { jobStatus?: string; managerZones?: string[] } = {}) {
+  const jobRepo = createInMemoryJobRepo([jobEntry({ status: over.jobStatus ?? "IN_PROGRESS" })]);
+  const awRepo = createInMemoryAdditionalWorkRepo();
+  const repos = makeTestRepos({
+    job: jobRepo,
+    additionalWork: awRepo,
+    booking: createInMemoryBookingRepo([booking]),
+    address: createInMemoryAddressRepo([{ id: "addr_1", ownerId: CUSTOMER, zoneId: ZONE }]),
+  });
+  const worker = createCaller(makeTestContext({ principal: { userId: WORKER, role: "worker", zoneIds: [] }, now: () => NOW, repos }));
+  const customer = createCaller(makeTestContext({ principal: { userId: CUSTOMER, role: "customer", zoneIds: [] }, now: () => NOW, repos }));
+  const manager = createCaller(
+    makeTestContext({ principal: { userId: MANAGER, role: "manager", zoneIds: over.managerZones ?? [ZONE] }, now: () => NOW, repos })
+  );
+  return { worker, customer, manager, jobRepo, awRepo, repos };
+}
+
+describe("additionalWork.raise", () => {
+  it("creates a PENDING request and moves the job to ADDITIONAL_WORK", async () => {
+    const { worker, jobRepo } = makeApis();
+    const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "clay_bar", quotedPricePaise: 50_000 });
+    expect(req.status).toBe("PENDING");
+    expect(req.requiresManagerApproval).toBe(false);
+    expect((await jobRepo.getById("job_1"))?.status).toBe("ADDITIONAL_WORK");
+  });
+
+  it("flags an over-threshold custom quote as requiresManagerApproval", async () => {
+    const { worker } = makeApis();
+    const req = await worker.additionalWork.raise({
+      jobId: "job_1",
+      customDescription: "Deep scratch respray, rear door",
+      quotedPricePaise: 300_000,
+    });
+    expect(req.requiresManagerApproval).toBe(true);
+  });
+
+  it("is FORBIDDEN for a worker who doesn't own the job", async () => {
+    const { jobRepo } = makeApis();
+    void jobRepo;
+    const other = createCaller(
+      makeTestContext({
+        principal: { userId: "u_other", role: "worker", zoneIds: [] },
+        now: () => NOW,
+        repos: makeTestRepos({ job: createInMemoryJobRepo([jobEntry()]) }),
+      })
+    );
+    await expect(
+      other.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+
+  it("is PRECONDITION_FAILED when the job isn't IN_PROGRESS", async () => {
+    const { worker } = makeApis({ jobStatus: "ARRIVED" });
+    await expect(
+      worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 })
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
+});
+
+describe("additionalWork.respond", () => {
+  it("approves and resumes the job (ADDITIONAL_WORK → IN_PROGRESS)", async () => {
+    const { worker, customer, jobRepo } = makeApis();
+    const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "clay_bar", quotedPricePaise: 50_000 });
+    const out = await customer.additionalWork.respond({ requestId: req.id, approve: true });
+    expect(out.status).toBe("APPROVED");
+    expect(out.customerRespondedAt).toBeTruthy();
+    expect((await jobRepo.getById("job_1"))?.status).toBe("IN_PROGRESS");
+  });
+
+  it("declines and still resumes the job", async () => {
+    const { worker, customer, jobRepo } = makeApis();
+    const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "clay_bar", quotedPricePaise: 50_000 });
+    const out = await customer.additionalWork.respond({ requestId: req.id, approve: false });
+    expect(out.status).toBe("DECLINED");
+    expect((await jobRepo.getById("job_1"))?.status).toBe("IN_PROGRESS");
+  });
+
+  it("blocks approving an over-threshold custom quote until a manager signs off", async () => {
+    const { worker, customer, manager } = makeApis();
+    const req = await worker.additionalWork.raise({
+      jobId: "job_1",
+      customDescription: "Big respray",
+      quotedPricePaise: 300_000,
+    });
+    await expect(customer.additionalWork.respond({ requestId: req.id, approve: true })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+
+    await manager.additionalWork.managerApprove({ requestId: req.id });
+    const out = await customer.additionalWork.respond({ requestId: req.id, approve: true });
+    expect(out.status).toBe("APPROVED");
+  });
+
+  it("managerApprove is FORBIDDEN for a manager outside the job's zone", async () => {
+    const { worker, manager } = makeApis({ managerZones: ["zone_other"] });
+    const req = await worker.additionalWork.raise({
+      jobId: "job_1",
+      customDescription: "Big respray",
+      quotedPricePaise: 300_000,
+    });
+    await expect(manager.additionalWork.managerApprove({ requestId: req.id })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+
+  it("EXPIRED once past the auto-decline deadline — and can't be answered", async () => {
+    const { worker, customer, awRepo } = makeApis();
+    const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "clay_bar", quotedPricePaise: 50_000 });
+    // Fast-forward past the 30-min deadline via the sweep.
+    await awRepo.expireStale(new Date(NOW + 31 * 60_000).toISOString());
+    await expect(customer.additionalWork.respond({ requestId: req.id, approve: true })).rejects.toMatchObject({
+      code: "PRECONDITION_FAILED",
+    });
+  });
+
+  it("is FORBIDDEN for a customer who doesn't own the booking", async () => {
+    const { worker, repos } = makeApis();
+    const req = await worker.additionalWork.raise({ jobId: "job_1", catalogItemId: "x", quotedPricePaise: 1_000 });
+    const stranger = createCaller(
+      makeTestContext({ principal: { userId: "u_stranger", role: "customer", zoneIds: [] }, now: () => NOW, repos })
+    );
+    await expect(stranger.additionalWork.respond({ requestId: req.id, approve: true })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});

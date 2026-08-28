@@ -19,3 +19,4 @@ export * from "./invoice-repo";
 export * from "./qc-repo";
 export * from "./price-rule-repo";
 export * from "./admin-reports-repo";
+export * from "./additional-work-repo";

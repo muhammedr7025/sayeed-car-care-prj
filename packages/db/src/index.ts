@@ -35,3 +35,4 @@ export { createPrismaQcRepo } from "./qc-repo";
 export { createPrismaPriceRuleRepo } from "./price-rule-repo";
 export { createPrismaAuditRepo } from "./audit-repo";
 export { createPrismaAdminReportsRepo } from "./admin-reports-repo";
+export { createPrismaAdditionalWorkRepo } from "./additional-work-repo";

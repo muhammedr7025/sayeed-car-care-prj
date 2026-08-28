@@ -81,7 +81,7 @@ and [`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-
 
 | # | Story | Depends on | Layer | Acceptance criteria |
 |---|---|---|---|---|
-| AWR-1 ⬜ | `additionalWork.raise` (worker) / `additionalWork.respond` (customer) | JOB-3, INF-1 | api+db | `AdditionalWorkRequestSchema` validation; `respond` gates `ADDITIONAL_WORK → IN_PROGRESS` server-side; auto-decline after configurable timeout; over-threshold custom quote requires manager approval |
+| AWR-1 🟡 | `additionalWork.raise` (worker) / `additionalWork.respond` (customer) | JOB-3, INF-1 | api+db | **api done** — `AdditionalWorkRepo` (in-memory + Prisma over the existing `AdditionalWorkRequest` model). `additionalWork.raise` (worker, owned-job, job must be IN_PROGRESS): needs a catalog item *or* a description, creates a `PENDING` request, sets `expiresAt = now + 30min`, and moves the job `IN_PROGRESS → ADDITIONAL_WORK` (server-side via `assertTransitionAllowed`). A **custom** quote over ₹2,000 is flagged `requiresManagerApproval`. `additionalWork.managerApprove` (manager, zone-scoped via job→booking→address→zone). `additionalWork.respond` (customer who owns the booking): a request past its deadline is flipped to `EXPIRED` and can't be answered; approving a flagged quote before a manager signs off is `PRECONDITION_FAILED`; on approve **or** decline the job resumes (`ADDITIONAL_WORK → IN_PROGRESS`). `expireStale(nowIso)` sweep for the auto-decline (a cron will call it). 10 additional-work-router tests. **Pending**: AWR-2's customer approve/decline UI + push. |
 | AWR-2 ⬜ | Customer approve/decline UI (push → screen) | AWR-1 | ui | shows photo evidence + price before approval; both paths + timeout as component tests |
 
 ### §8.8 Payment Completion, Tipping, Invoicing
