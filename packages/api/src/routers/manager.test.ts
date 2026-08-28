@@ -1,7 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
-import { createInMemoryManagerDashboardRepo, type ManagerDashboardBookingSeed } from "../repos";
+import {
+  createInMemoryManagerDashboardRepo,
+  type ManagerDashboardBookingSeed,
+  createInMemoryPerformanceRepo,
+  createInMemoryReviewRepo,
+} from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
 const ZONE = "zone_koramangala";
@@ -177,5 +182,108 @@ describe("manager.jobBoard", () => {
   it("requires authentication", async () => {
     const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
     await expect(anon.manager.jobBoard({ zoneId: ZONE })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("manager.workerPerformance", () => {
+  const WORKER = "u_worker";
+  const RANGE = { from: "2026-08-01T00:00:00+05:30", to: "2026-09-01T00:00:00+05:30" };
+
+  function perfCaller(opts: {
+    jobs?: Parameters<typeof createInMemoryPerformanceRepo>[0];
+    requests?: Parameters<typeof createInMemoryPerformanceRepo>[1];
+    reviews?: Parameters<typeof createInMemoryReviewRepo>[0];
+  } = {}) {
+    return createCaller(
+      makeTestContext({
+        principal: { userId: MANAGER, role: "manager", zoneIds: [ZONE] },
+        repos: makeTestRepos({
+          performance: createInMemoryPerformanceRepo(opts.jobs ?? [], opts.requests ?? []),
+          review: createInMemoryReviewRepo(opts.reviews ?? []),
+        }),
+      })
+    );
+  }
+
+  it("rolls up jobs completed, punctuality, upsell conversion, and rating", async () => {
+    const api = perfCaller({
+      jobs: [
+        {
+          workerId: WORKER,
+          status: "COMPLETED",
+          completedAtIso: "2026-08-15T12:00:00+05:30",
+          arrivedAtIso: "2026-08-15T09:05:00+05:30", // 5 min late, within grace
+          slotStartsAtIso: "2026-08-15T09:00:00+05:30",
+        },
+        {
+          workerId: WORKER,
+          status: "COMPLETED",
+          completedAtIso: "2026-08-16T12:00:00+05:30",
+          arrivedAtIso: "2026-08-16T09:30:00+05:30", // 30 min late, outside grace
+          slotStartsAtIso: "2026-08-16T09:00:00+05:30",
+        },
+      ],
+      requests: [
+        { workerId: WORKER, createdAtIso: "2026-08-15T10:00:00+05:30", status: "APPROVED" },
+        { workerId: WORKER, createdAtIso: "2026-08-16T10:00:00+05:30", status: "DECLINED" },
+      ],
+      reviews: [
+        { id: "r1", bookingId: "b1", workerId: WORKER, customerId: "c1", rating: 5, tags: [], createdAt: "2026-08-15T00:00:00Z" },
+        { id: "r2", bookingId: "b2", workerId: WORKER, customerId: "c2", rating: 3, tags: [], createdAt: "2026-08-16T00:00:00Z" },
+      ],
+    });
+
+    const result = await api.manager.workerPerformance({ workerId: WORKER, ...RANGE });
+    expect(result).toMatchObject({
+      jobsCompleted: 2,
+      punctualityPct: 50,
+      upsellConversionPct: 50,
+      averageRating: 4,
+      reviewCount: 2,
+    });
+  });
+
+  it("zeroes out metrics for a worker with no activity in range, without NaN", async () => {
+    const api = perfCaller();
+    const result = await api.manager.workerPerformance({ workerId: WORKER, ...RANGE });
+    expect(result).toEqual({
+      workerId: WORKER,
+      jobsCompleted: 0,
+      punctualityPct: 0,
+      upsellConversionPct: 0,
+      averageRating: 0,
+      reviewCount: 0,
+    });
+  });
+
+  it("excludes jobs completed outside the requested range", async () => {
+    const api = perfCaller({
+      jobs: [
+        {
+          workerId: WORKER,
+          status: "COMPLETED",
+          completedAtIso: "2025-01-01T12:00:00+05:30",
+          arrivedAtIso: "2025-01-01T09:00:00+05:30",
+          slotStartsAtIso: "2025-01-01T09:00:00+05:30",
+        },
+      ],
+    });
+    const result = await api.manager.workerPerformance({ workerId: WORKER, ...RANGE });
+    expect(result.jobsCompleted).toBe(0);
+  });
+
+  it("rejects to <= from", async () => {
+    await expect(
+      perfCaller().manager.workerPerformance({ workerId: WORKER, from: RANGE.to, to: RANGE.from })
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("is FORBIDDEN for a non-manager principal", async () => {
+    const anon = createCaller(
+      makeTestContext({ principal: { userId: "u_cust", role: "customer", zoneIds: [] }, repos: makeTestRepos() })
+    );
+    await expect(anon.manager.workerPerformance({ workerId: WORKER, ...RANGE })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
   });
 });

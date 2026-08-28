@@ -82,4 +82,35 @@ export const managerRouter = router({
 
       return ctx.repos.managerDashboard.listJobBoard({ zoneId: input.zoneId, rangeStartIso, rangeEndIso });
     }),
+
+  /**
+   * A worker's operational metrics over a date range (PERF-1) — jobs
+   * completed, average rating (RATE-1's `Review`), punctuality, and upsell
+   * conversion. Manager-gated but not zone-scoped to a specific worker the
+   * way `dispatch.zoneRoster` is — this is internal staff analytics, not
+   * customer data, and a manager legitimately reviewing a worker who's
+   * moved zones is a normal case; documented as a simplification, not an
+   * oversight.
+   */
+  workerPerformance: managerProcedure
+    .input(
+      z.object({
+        workerId: z.string().min(1),
+        from: z.string().datetime({ offset: true }),
+        to: z.string().datetime({ offset: true }),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      if (Date.parse(input.to) <= Date.parse(input.from)) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "`to` must be after `from`" });
+      }
+
+      const [metrics, rating] = await Promise.all([
+        ctx.repos.performance.metricsForWorker(input.workerId, { fromIso: input.from, toIso: input.to }),
+        ctx.repos.review.workerSummary(input.workerId),
+      ]);
+
+      return { ...metrics, averageRating: rating.averageRating, reviewCount: rating.reviewCount };
+    }),
 });

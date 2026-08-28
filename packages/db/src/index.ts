@@ -44,5 +44,6 @@ export { createPrismaConsumableRepo } from "./consumable-repo";
 export { createPrismaUpsellRepo } from "./upsell-repo";
 export { createPrismaWalletRepo } from "./wallet-repo";
 export { createPrismaReferralRepo } from "./referral-repo";
+export { createPrismaPerformanceRepo } from "./performance-repo";
 export { DPDP_RETENTION_DAYS, isExpired, purgeExpiredPii } from "./retention";
 export type { PiiDataClass } from "./retention";

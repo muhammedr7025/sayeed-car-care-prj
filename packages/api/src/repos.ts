@@ -76,8 +76,10 @@ import type {
   ReferralCode,
   ReferralRedemption,
   NewReferralRedemption,
+  PerformanceRepo,
+  AdditionalWorkStatus,
 } from "@sayyed/types";
-import { RESTOCK_THRESHOLDS, InsufficientWalletBalanceError } from "@sayyed/types";
+import { RESTOCK_THRESHOLDS, InsufficientWalletBalanceError, PUNCTUALITY_GRACE_MINUTES } from "@sayyed/types";
 
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -110,6 +112,7 @@ export interface Repos {
   upsell: UpsellRepo;
   wallet: WalletRepo;
   referral: ReferralRepo;
+  performance: PerformanceRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
@@ -1271,6 +1274,61 @@ export function createInMemoryReferralRepo(
     },
     async redemptionsForReferrer(customerId) {
       return redemptions.filter((r) => r.referrerCustomerId === customerId);
+    },
+  };
+}
+
+/** Flat per-job fixture for the in-memory `PerformanceRepo` (PERF-1) — a
+ *  Prisma repo does the real Job/Booking/AdditionalWorkRequest joins live. */
+export interface WorkerJobPerfSeed {
+  workerId: string;
+  status: JobStatus;
+  completedAtIso: string | null;
+  arrivedAtIso: string | null;
+  slotStartsAtIso: string;
+}
+
+export interface WorkerAdditionalWorkSeed {
+  workerId: string;
+  createdAtIso: string;
+  status: AdditionalWorkStatus;
+}
+
+/** In-memory `PerformanceRepo` for tests and local dev (PERF-1). */
+export function createInMemoryPerformanceRepo(
+  jobs: WorkerJobPerfSeed[] = [],
+  requests: WorkerAdditionalWorkSeed[] = [],
+): PerformanceRepo {
+  return {
+    async metricsForWorker(workerId, { fromIso, toIso }) {
+      const from = Date.parse(fromIso);
+      const to = Date.parse(toIso);
+      const inRange = (iso: string) => {
+        const t = Date.parse(iso);
+        return t >= from && t < to;
+      };
+
+      const completedJobs = jobs.filter(
+        (j) => j.workerId === workerId && j.status === "COMPLETED" && j.completedAtIso && inRange(j.completedAtIso),
+      );
+
+      const withArrival = completedJobs.filter((j) => j.arrivedAtIso);
+      const onTime = withArrival.filter(
+        (j) => Date.parse(j.arrivedAtIso!) - Date.parse(j.slotStartsAtIso) <= PUNCTUALITY_GRACE_MINUTES * 60_000,
+      );
+      const punctualityPct = withArrival.length === 0 ? 0 : Math.round((onTime.length / withArrival.length) * 100);
+
+      const workerRequests = requests.filter((r) => r.workerId === workerId && inRange(r.createdAtIso));
+      const approved = workerRequests.filter((r) => r.status === "APPROVED");
+      const upsellConversionPct =
+        workerRequests.length === 0 ? 0 : Math.round((approved.length / workerRequests.length) * 100);
+
+      return {
+        workerId,
+        jobsCompleted: completedJobs.length,
+        punctualityPct,
+        upsellConversionPct,
+      };
     },
   };
 }

@@ -142,6 +142,11 @@ export const WALLET_REASONS = [
 ] as const;
 export type WalletReason = (typeof WALLET_REASONS)[number];
 
+/** A worker is "punctual" for a job if they arrived within this many minutes
+ *  of the booking's slot start (PERF-1). Grace, not a hard SLA cutoff — the
+ *  zone-level SLA-breach count (ManagerDashboardRepo) is the harder signal. */
+export const PUNCTUALITY_GRACE_MINUTES = 15;
+
 /** Wallet credit each party receives on a successful referral redemption
  *  (REF-2), in paise — ₹200 each. Flat for Phase 2; admin-configurable is a
  *  documented follow-up, not a Phase 2 requirement. */
