@@ -1,0 +1,22 @@
+{
+  "$comment": "NFR-4 — every personal-data column in schema.prisma is registered here with a disposition. scripts/pii-registry-check.mjs fails CI if a new PII-shaped column (phone/email/plate/codeHash/line/pincode/lat/lng/signOff*) appears without an entry, or if an entry no longer matches the schema. Disposition legend: app-hash = stored as a one-way hash; retention-purge = deleted by purgeExpiredPii before the DPDP window closes; pilot-plaintext = plaintext for the Bengaluru pilot, KMS/pgcrypto column encryption tracked for GA (INF-8).",
+  "columns": [
+    { "model": "User", "field": "phone", "class": "contact", "disposition": "pilot-plaintext" },
+    { "model": "User", "field": "email", "class": "contact", "disposition": "pilot-plaintext" },
+    { "model": "Vehicle", "field": "plate", "class": "quasi-identifier", "disposition": "pilot-plaintext" },
+    { "model": "Address", "field": "line", "class": "location", "disposition": "pilot-plaintext" },
+    { "model": "Address", "field": "pincode", "class": "location", "disposition": "pilot-plaintext" },
+    { "model": "Address", "field": "lat", "class": "location", "disposition": "pilot-plaintext" },
+    { "model": "Address", "field": "lng", "class": "location", "disposition": "pilot-plaintext" },
+    { "model": "Society", "field": "line", "class": "business-address", "disposition": "pilot-plaintext" },
+    { "model": "Society", "field": "pincode", "class": "business-address", "disposition": "pilot-plaintext" },
+    { "model": "Society", "field": "lat", "class": "business-address", "disposition": "pilot-plaintext" },
+    { "model": "Society", "field": "lng", "class": "business-address", "disposition": "pilot-plaintext" },
+    { "model": "Job", "field": "signOffStorageKey", "class": "biometric-adjacent", "disposition": "pilot-plaintext" },
+    { "model": "WaitlistLead", "field": "pincode", "class": "location", "disposition": "retention-purge" },
+    { "model": "WaitlistLead", "field": "lat", "class": "location", "disposition": "retention-purge" },
+    { "model": "WaitlistLead", "field": "lng", "class": "location", "disposition": "retention-purge" },
+    { "model": "OtpChallenge", "field": "phone", "class": "contact", "disposition": "retention-purge" },
+    { "model": "OtpChallenge", "field": "codeHash", "class": "credential", "disposition": "app-hash" }
+  ]
+}

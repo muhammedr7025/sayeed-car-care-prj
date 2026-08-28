@@ -39,3 +39,5 @@ export { createPrismaAdditionalWorkRepo } from "./additional-work-repo";
 export { createPrismaReviewRepo } from "./review-repo";
 export { createPrismaHistoryRepo } from "./history-repo";
 export { createPrismaNotificationRepo } from "./notification-repo";
+export { DPDP_RETENTION_DAYS, isExpired, purgeExpiredPii } from "./retention";
+export type { PiiDataClass } from "./retention";

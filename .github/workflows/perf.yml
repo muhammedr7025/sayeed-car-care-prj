@@ -1,0 +1,43 @@
+name: Perf (NFR-2 / NFR-3)
+
+# Not on the PR critical path — needs a running stack. Manual + nightly.
+on:
+  workflow_dispatch:
+    inputs:
+      base_url:
+        description: "Preview / staging base URL (defaults to a local build)"
+        required: false
+  schedule:
+    - cron: "0 2 * * *"
+
+jobs:
+  lighthouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10.21.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @sayyed/customer-portal build
+        env:
+          DATABASE_URL: postgresql://sayyed:sayyed@localhost:5432/sayyed_test?schema=public
+      - run: pnpm dlx @lhci/cli@0.14.x autorun --config=lighthouserc.json
+        env:
+          LHCI_BUILD_CONTEXT__CURRENT_HASH: ${{ github.sha }}
+
+  load:
+    runs-on: ubuntu-latest
+    if: inputs.base_url != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: grafana/setup-k6-action@v1
+      - run: k6 run load/booking-confirm.js
+        env:
+          BASE_URL: ${{ inputs.base_url }}
+          RZP_WEBHOOK_SECRET: ${{ secrets.RZP_WEBHOOK_SECRET }}
+          BOOKING_IDS: ${{ vars.LOAD_TEST_BOOKING_IDS }}

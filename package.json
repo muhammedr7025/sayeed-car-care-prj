@@ -17,7 +17,10 @@
     "format": "prettier --write \"**/*.{ts,tsx,md,json,css}\"",
     "format:check": "prettier --check \"**/*.{ts,tsx,md,json,css}\"",
     "test:e2e": "playwright test",
-    "check:quality": "bash scripts/quality-checks.sh"
+    "check:quality": "bash scripts/quality-checks.sh",
+    "check:pii": "node scripts/pii-registry-check.mjs",
+    "perf:lh": "lhci autorun",
+    "perf:load": "k6 run load/booking-confirm.js"
   },
   "pnpm": {
     "onlyBuiltDependencies": [

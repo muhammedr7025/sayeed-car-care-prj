@@ -35,4 +35,8 @@ check "pure engines: no module-level let/var" \
   packages/pricing-engine/src packages/slot-availability/src \
   packages/dispatch-engine/src packages/booking-engine/src packages/geo/src
 
+# NFR-4 — every PII column in schema.prisma is registered with a disposition.
+check "PII-at-rest: schema columns registered" \
+  node scripts/pii-registry-check.mjs
+
 exit $fail
