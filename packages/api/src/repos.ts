@@ -124,6 +124,7 @@ export function createInMemoryCatalogRepo(
 ): CatalogRepo {
   const items = [...seed];
   const addOns = new Map<string, AddOn>(addOnSeed.map((a) => [a.id, a]));
+  let counter = seed.length + addOnSeed.length;
   return {
     async listActive(filter) {
       return items.filter((i) => i.active && (!filter?.tier || i.tier === filter.tier));
@@ -136,6 +137,37 @@ export function createInMemoryCatalogRepo(
     },
     async listActiveAddOns() {
       return [...addOns.values()].filter((a) => a.active);
+    },
+    async listAllServices() {
+      return [...items];
+    },
+    async createService(input) {
+      counter += 1;
+      const svc: ServiceCatalogItem = { ...input, id: `svc_${counter}`, createdAt: new Date().toISOString() };
+      items.push(svc);
+      return svc;
+    },
+    async updateService(id, patch) {
+      const idx = items.findIndex((i) => i.id === id);
+      if (idx === -1) throw new Error(`service ${id} not found`);
+      items[idx] = { ...items[idx], ...patch } as ServiceCatalogItem;
+      return items[idx] as ServiceCatalogItem;
+    },
+    async listAllAddOns() {
+      return [...addOns.values()];
+    },
+    async createAddOn(input) {
+      counter += 1;
+      const addOn: AddOn = { ...input, id: `ao_${counter}`, createdAt: new Date().toISOString() };
+      addOns.set(addOn.id, addOn);
+      return addOn;
+    },
+    async updateAddOn(id, patch) {
+      const found = addOns.get(id);
+      if (!found) throw new Error(`add-on ${id} not found`);
+      const updated: AddOn = { ...found, ...patch };
+      addOns.set(id, updated);
+      return updated;
     },
   };
 }

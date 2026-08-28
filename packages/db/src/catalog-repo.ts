@@ -1,4 +1,4 @@
-import type { CatalogRepo, ServiceCatalogItem, AddOn } from "@sayyed/types";
+import type { CatalogRepo, ServiceCatalogItem, AddOn, ServicePatch, AddOnPatch } from "@sayyed/types";
 import type {
   PrismaClient,
   ServiceCatalogItem as PrismaServiceCatalogItem,
@@ -36,6 +36,22 @@ function fromRow(row: PrismaServiceCatalogItem): ServiceCatalogItem {
   };
 }
 
+/** Maps the segment price map + scalar fields onto the flat DB columns. */
+function toServiceData(patch: ServicePatch) {
+  const { basePriceBySegment, ...rest } = patch;
+  return {
+    ...rest,
+    ...(basePriceBySegment
+      ? {
+          basePriceHatchbackPaise: basePriceBySegment.HATCHBACK,
+          basePriceSedanPaise: basePriceBySegment.SEDAN,
+          basePriceSuvPaise: basePriceBySegment.SUV,
+          basePriceLuxuryPaise: basePriceBySegment.LUXURY,
+        }
+      : {}),
+  };
+}
+
 /** `CatalogRepo` backed by the `ServiceCatalogItem` table (PRD §8.3). */
 export function createPrismaCatalogRepo(prisma: PrismaClient): CatalogRepo {
   return {
@@ -58,6 +74,26 @@ export function createPrismaCatalogRepo(prisma: PrismaClient): CatalogRepo {
     async listActiveAddOns() {
       const rows = await prisma.addOn.findMany({ where: { active: true }, orderBy: { name: "asc" } });
       return rows.map(addOnFromRow);
+    },
+    async listAllServices() {
+      const rows = await prisma.serviceCatalogItem.findMany({ orderBy: { name: "asc" } });
+      return rows.map(fromRow);
+    },
+    async createService(input) {
+      return fromRow(await prisma.serviceCatalogItem.create({ data: toServiceData(input) as never }));
+    },
+    async updateService(id, patch) {
+      return fromRow(await prisma.serviceCatalogItem.update({ where: { id }, data: toServiceData(patch) }));
+    },
+    async listAllAddOns() {
+      const rows = await prisma.addOn.findMany({ orderBy: { name: "asc" } });
+      return rows.map(addOnFromRow);
+    },
+    async createAddOn(input) {
+      return addOnFromRow(await prisma.addOn.create({ data: input }));
+    },
+    async updateAddOn(id, patch: AddOnPatch) {
+      return addOnFromRow(await prisma.addOn.update({ where: { id }, data: patch }));
     },
   };
 }

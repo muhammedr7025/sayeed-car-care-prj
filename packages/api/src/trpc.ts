@@ -46,3 +46,13 @@ export const managerProcedure = protectedProcedure.use(({ ctx, next }) => {
   }
   return next({ ctx });
 });
+
+/** Requires an `admin` or `super_admin` principal (catalog/pricing/zone
+ *  setup, ADM-1/2/4/5). A `super_admin`-only sub-check (role changes,
+ *  ADM-6) is done inside the procedures that need it. */
+export const adminProcedure = protectedProcedure.use(({ ctx, next }) => {
+  if (ctx.principal.role !== "admin" && ctx.principal.role !== "super_admin") {
+    throw new TRPCError({ code: "FORBIDDEN", message: `role "${ctx.principal.role}" is not an admin` });
+  }
+  return next({ ctx });
+});

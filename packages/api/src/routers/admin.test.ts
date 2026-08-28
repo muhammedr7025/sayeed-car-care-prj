@@ -1,0 +1,93 @@
+import { describe, it, expect } from "vitest";
+import type { ServiceCatalogItem, AddOn } from "@sayyed/types";
+import { appRouter, createCallerFactory } from "../index";
+import { makeTestContext, makeTestRepos } from "../testing";
+import { createInMemoryCatalogRepo } from "../repos";
+
+const createCaller = createCallerFactory(appRouter);
+
+const service: ServiceCatalogItem = {
+  id: "svc_1",
+  name: "Full Detailing",
+  tier: "FULL_DETAILING",
+  description: "",
+  durationMinutes: 180,
+  inclusions: [],
+  samplePhotoStorageKeys: [],
+  basePriceBySegment: { HATCHBACK: 250_000, SEDAN: 300_000, SUV: 380_000, LUXURY: 500_000 },
+  active: true,
+  createdAt: "2026-08-01T00:00:00Z",
+};
+
+const addOn: AddOn = {
+  id: "ao_1",
+  name: "Engine bay clean",
+  description: "",
+  pricePaise: 40_000,
+  active: true,
+  createdAt: "2026-08-01T00:00:00Z",
+};
+
+const newServiceInput = (() => {
+  const { id: _id, createdAt: _c, ...rest } = service;
+  return rest;
+})();
+
+function caller(role: "admin" | "manager" | "customer" = "admin", seed: ServiceCatalogItem[] = [service], addOns: AddOn[] = [addOn]) {
+  const catalog = createInMemoryCatalogRepo(seed, addOns);
+  const api = createCaller(
+    makeTestContext({
+      principal: { userId: "u_admin", role, zoneIds: [] },
+      repos: makeTestRepos({ catalog }),
+    })
+  );
+  return { api, catalog };
+}
+
+describe("admin catalog CRUD (ADM-1)", () => {
+  it("creates a service and it shows up in listAllServices", async () => {
+    const { api } = caller("admin", []);
+    const created = await api.admin.createService(newServiceInput);
+    expect(created.id).toBeTruthy();
+    expect((await api.admin.catalogServices()).map((s) => s.name)).toEqual(["Full Detailing"]);
+  });
+
+  it("a price update is immediately visible on the next catalog read — no stale cache", async () => {
+    const { api } = caller();
+    expect((await api.catalog.list({}))[0]!.basePriceBySegment.SUV).toBe(380_000);
+
+    await api.admin.updateService({
+      id: "svc_1",
+      patch: { basePriceBySegment: { HATCHBACK: 250_000, SEDAN: 300_000, SUV: 420_000, LUXURY: 500_000 } },
+    });
+
+    // `booking.createDraft` / `pricing` read the catalog live, so this is the
+    // price the customer's very next quote uses.
+    expect((await api.catalog.list({}))[0]!.basePriceBySegment.SUV).toBe(420_000);
+  });
+
+  it("deactivating a service removes it from the customer-facing list", async () => {
+    const { api } = caller();
+    await api.admin.updateService({ id: "svc_1", patch: { active: false } });
+    expect(await api.catalog.list({})).toEqual([]);
+    // still present for the admin
+    expect(await api.admin.catalogServices()).toHaveLength(1);
+  });
+
+  it("updates an add-on's price", async () => {
+    const { api } = caller();
+    const updated = await api.admin.updateAddOn({ id: "ao_1", patch: { pricePaise: 55_000 } });
+    expect(updated.pricePaise).toBe(55_000);
+  });
+
+  it("is NOT_FOUND for an unknown service / add-on", async () => {
+    const { api } = caller();
+    await expect(api.admin.updateService({ id: "nope", patch: {} })).rejects.toMatchObject({ code: "NOT_FOUND" });
+    await expect(api.admin.updateAddOn({ id: "nope", patch: {} })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("is FORBIDDEN for a manager or customer token", async () => {
+    await expect(caller("manager").api.admin.catalogServices()).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(caller("customer").api.admin.createService(newServiceInput)).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
