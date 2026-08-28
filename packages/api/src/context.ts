@@ -50,6 +50,18 @@ export interface InvoiceDelivery {
   deliver: (args: { invoiceNumber: string; bookingId: string; pdf: Uint8Array; toEmail: string | null }) => Promise<void> | void;
 }
 
+/** Sends a customer notification for a business event (NOTIF-1). Real
+ *  WhatsApp/email transport is `INF-6`; the dev implementation logs. The
+ *  outbox has already de-duplicated, so this fires at most once per event. */
+export interface NotificationSender {
+  send: (args: {
+    event: string;
+    channels: string[];
+    bookingId: string;
+    payload: Record<string, unknown>;
+  }) => Promise<void> | void;
+}
+
 /**
  * Request context for every tRPC procedure.
  *
@@ -65,6 +77,7 @@ export interface Context {
   payments: PaymentServices | null;
   repos: Repos | null;
   invoiceDelivery: InvoiceDelivery | null;
+  notificationSender: NotificationSender | null;
   /** Server clock (ms since epoch) — injected so time-dependent procedures are testable. */
   now: () => number;
 }

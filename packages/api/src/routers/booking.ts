@@ -8,6 +8,7 @@ import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
 import { toPhotoUrl } from "../photo-url";
+import { notify } from "../notify";
 
 const createDraftInput = z.object({
   vehicleId: z.string().min(1),
@@ -208,7 +209,9 @@ export const bookingRouter = router({
           }
           throw err;
         }
-        return bookingRepo.confirmPayAfter(booking.id);
+        const confirmed = await bookingRepo.confirmPayAfter(booking.id);
+        await notify(ctx, "BOOKING_CONFIRMED", booking.id, { paymentMode: "PAY_AFTER" });
+        return confirmed;
       }
 
       try {

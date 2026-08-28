@@ -26,6 +26,7 @@ import {
   createInMemoryAdditionalWorkRepo,
   createInMemoryReviewRepo,
   createInMemoryHistoryRepo,
+  createInMemoryNotificationRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -55,6 +56,7 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     additionalWork: createInMemoryAdditionalWorkRepo(),
     review: createInMemoryReviewRepo(),
     history: createInMemoryHistoryRepo(),
+    notification: createInMemoryNotificationRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };
@@ -69,6 +71,7 @@ export function makeTestContext(overrides: Partial<Context> = {}): Context {
     repos: null,
     payments: null,
     invoiceDelivery: null,
+    notificationSender: null,
     now: () => 1_700_000_000_000,
     ...overrides,
   };

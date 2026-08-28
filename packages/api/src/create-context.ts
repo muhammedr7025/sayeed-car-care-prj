@@ -26,6 +26,7 @@ import {
   createPrismaAdditionalWorkRepo,
   createPrismaReviewRepo,
   createPrismaHistoryRepo,
+  createPrismaNotificationRepo,
 } from "@sayyed/db";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
 import { principalFromSession } from "./context";
@@ -75,6 +76,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     additionalWork: createPrismaAdditionalWorkRepo(prisma),
     review: createPrismaReviewRepo(prisma),
     history: createPrismaHistoryRepo(prisma),
+    notification: createPrismaNotificationRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {
@@ -105,6 +107,13 @@ export function createBaseContext(session?: SessionLike | null): Context {
       );
     },
   };
+  const notificationSender = {
+    send: ({ event, channels, bookingId }: { event: string; channels: string[]; bookingId: string }) => {
+      console.info(
+        `[notify] ${event} for booking ${bookingId} via ${channels.join("+")} — wire the Notification Engine (INF-6)`
+      );
+    },
+  };
   return {
     principal: principalFromSession(session),
     prisma,
@@ -112,6 +121,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     payments,
     repos,
     invoiceDelivery,
+    notificationSender,
     now: () => Date.now(),
   };
 }

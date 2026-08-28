@@ -18,6 +18,7 @@ export async function POST(req: Request) {
     eventId: req.headers.get("x-razorpay-event-id"),
     webhookSecret: process.env["RAZORPAY_WEBHOOK_SECRET"] ?? "",
     repos: ctx.repos,
+    notificationSender: ctx.notificationSender,
   });
 
   if (!result.ok) {

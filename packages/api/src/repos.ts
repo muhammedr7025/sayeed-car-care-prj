@@ -56,6 +56,9 @@ import type {
   Review,
   HistoryRepo,
   ServiceHistoryEntry,
+  NotificationRepo,
+  NotificationEvent,
+  NotificationChannel,
 } from "@sayyed/types";
 
 /** The persistence ports the routers use. Assembled per portal in the route handler. */
@@ -84,6 +87,7 @@ export interface Repos {
   additionalWork: AdditionalWorkRepo;
   review: ReviewRepo;
   history: HistoryRepo;
+  notification: NotificationRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -983,6 +987,27 @@ export function createInMemoryHistoryRepo(seed: HistorySeed = {}): HistoryRepo {
   return {
     async forVehicle(vehicleId) {
       return [...(seed[vehicleId] ?? [])].sort((a, b) => b.completedAtIso.localeCompare(a.completedAtIso));
+    },
+  };
+}
+
+/** In-memory `NotificationRepo` for tests and local dev — `.records` exposes what was recorded. */
+export function createInMemoryNotificationRepo(): NotificationRepo & {
+  records: { dedupeKey: string; event: NotificationEvent; channels: NotificationChannel[]; payload: Record<string, unknown> }[];
+} {
+  const records: {
+    dedupeKey: string;
+    event: NotificationEvent;
+    channels: NotificationChannel[];
+    payload: Record<string, unknown>;
+  }[] = [];
+  return {
+    records,
+    async recordIfNew({ bookingId, event, channels, payload }) {
+      const dedupeKey = `${bookingId}:${event}`;
+      if (records.some((r) => r.dedupeKey === dedupeKey)) return false;
+      records.push({ dedupeKey, event, channels, payload });
+      return true;
     },
   };
 }

@@ -1,6 +1,8 @@
 import { assertWebhookSignature, PaymentSignatureError, processWebhookOnce } from "@sayyed/payments";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
 import type { Repos } from "../repos";
+import type { NotificationSender } from "../context";
+import { notify } from "../notify";
 
 export interface RazorpayWebhookInput {
   /** The exact raw request body bytes as a UTF-8 string — must match what was signed. */
@@ -10,6 +12,7 @@ export interface RazorpayWebhookInput {
   eventId: string | null;
   webhookSecret: string;
   repos: Repos;
+  notificationSender?: NotificationSender | null;
 }
 
 export type RazorpayWebhookResult =
@@ -49,7 +52,7 @@ export async function handleRazorpayWebhook(input: RazorpayWebhookInput): Promis
   const result = await processWebhookOnce({
     eventId: input.eventId,
     store: input.repos.processedEvents,
-    handler: () => applyPaymentCaptured(event, input.repos),
+    handler: () => applyPaymentCaptured(event, input.repos, input.notificationSender ?? null),
   });
 
   return { ok: true, processed: result.processed };
@@ -69,7 +72,7 @@ function extractCapturedBookingId(event: unknown): string | null {
   return typeof bookingId === "string" ? bookingId : null;
 }
 
-async function applyPaymentCaptured(event: unknown, repos: Repos): Promise<void> {
+async function applyPaymentCaptured(event: unknown, repos: Repos, notificationSender: NotificationSender | null): Promise<void> {
   const bookingId = extractCapturedBookingId(event);
   if (!bookingId) return; // not a payment.captured event we recognise — ignore, not an error
 
@@ -86,4 +89,5 @@ async function applyPaymentCaptured(event: unknown, repos: Repos): Promise<void>
   }
 
   await repos.booking.setStatus(bookingId, "CONFIRMED");
+  await notify({ repos, notificationSender }, "BOOKING_CONFIRMED", bookingId, { paymentMode: "PAY_NOW" });
 }

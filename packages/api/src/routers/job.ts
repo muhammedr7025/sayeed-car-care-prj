@@ -19,6 +19,7 @@ import {
 import { router, publicProcedure, workerProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
+import { notify } from "../notify";
 
 const jobGuardContextSchema = z.object({
   beforePhotoAnglesCaptured: z.array(BeforePhotoAngleSchema),
@@ -398,7 +399,9 @@ export const jobRouter = router({
         requiredAfterPhotoAngles: REQUIRED_AFTER_PHOTO_ANGLES,
         signedOff: job.signedOffAt != null,
       });
-      return ctx.repos.job.setStatus(input.jobId, "COMPLETED", new Date(ctx.now()).toISOString());
+      const completed = await ctx.repos.job.setStatus(input.jobId, "COMPLETED", new Date(ctx.now()).toISOString());
+      await notify(ctx, "SERVICE_COMPLETED", completed.bookingId, { jobId: input.jobId });
+      return completed;
     }),
 
   /**
