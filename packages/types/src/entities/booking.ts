@@ -31,6 +31,10 @@ export const BookingSchema = z
     /** WAL-4 — wallet credit already folded into `totalPaise` at draft time;
      *  the matching ledger debit is written only once the booking confirms. */
     walletAppliedPaise: PaiseSchema.default(0),
+    /** SUB-5 — set when this booking redeems a subscription credit (already
+     *  folded into `totalPaise` as a 100%-off `SUBSCRIPTION` discount line);
+     *  the matching credit redemption happens only once the booking confirms. */
+    subscriptionId: IdSchema.optional(),
     createdAt: IsoDateTimeSchema,
   })
   .refine((b) => Date.parse(b.slotEndsAt) > Date.parse(b.slotStartsAt), {

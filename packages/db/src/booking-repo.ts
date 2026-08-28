@@ -16,6 +16,7 @@ function fromRow(row: PrismaBooking): Booking {
     totalPaise: row.totalPaise,
     paymentMode: row.paymentMode,
     walletAppliedPaise: row.walletAppliedPaise,
+    ...(row.subscriptionId != null ? { subscriptionId: row.subscriptionId } : {}),
     ...(row.promoCode != null ? { promoCode: row.promoCode } : {}),
     ...(row.paymentId != null ? { paymentId: row.paymentId } : {}),
     createdAt: row.createdAt.toISOString(),
@@ -40,6 +41,7 @@ export function createPrismaBookingRepo(prisma: PrismaClient): BookingRepo {
           totalPaise: draft.totalPaise,
           walletAppliedPaise: draft.walletAppliedPaise ?? 0,
           ...(draft.promoCode ? { promoCode: draft.promoCode } : {}),
+          ...(draft.subscriptionId ? { subscriptionId: draft.subscriptionId } : {}),
         },
       });
       return fromRow(row);

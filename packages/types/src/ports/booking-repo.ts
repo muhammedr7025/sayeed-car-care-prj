@@ -17,6 +17,9 @@ export interface NewBookingDraft {
   /** WAL-4 — already folded into `totalPaise`; the matching wallet debit is
    *  written only once the booking confirms, not at draft time. */
   walletAppliedPaise?: number;
+  /** SUB-5 — the subscription this booking will redeem a credit from once
+   *  it confirms, not at draft time. */
+  subscriptionId?: string;
 }
 
 export interface BookingRepo {

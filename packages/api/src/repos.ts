@@ -92,6 +92,7 @@ import {
   PUNCTUALITY_GRACE_MINUTES,
   InsufficientStockError,
   ActiveSubscriptionExistsError,
+  NoCreditsRemainingError,
 } from "@sayyed/types";
 
 
@@ -715,6 +716,7 @@ export function createInMemoryBookingRepo(seed: Booking[] = []): BookingRepo {
         paymentMode: "PAY_NOW",
         walletAppliedPaise: draft.walletAppliedPaise ?? 0,
         ...(draft.promoCode ? { promoCode: draft.promoCode } : {}),
+        ...(draft.subscriptionId ? { subscriptionId: draft.subscriptionId } : {}),
         createdAt: new Date().toISOString(),
       };
       byId.set(booking.id, booking);
@@ -1453,6 +1455,14 @@ export function createInMemorySubscriptionRepo(
       const index = subscriptions.findIndex((s) => s.id === id);
       if (index === -1) throw new Error(`subscription ${id} not found`);
       subscriptions[index] = { ...subscriptions[index], ...patch } as Subscription;
+      return subscriptions[index] as Subscription;
+    },
+    async redeemCredit(id) {
+      const index = subscriptions.findIndex((s) => s.id === id);
+      if (index === -1) throw new Error(`subscription ${id} not found`);
+      const sub = subscriptions[index] as Subscription;
+      if (sub.creditsRemaining <= 0) throw new NoCreditsRemainingError(id);
+      subscriptions[index] = { ...sub, creditsRemaining: sub.creditsRemaining - 1 };
       return subscriptions[index] as Subscription;
     },
   };

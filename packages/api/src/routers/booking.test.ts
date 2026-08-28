@@ -12,6 +12,7 @@ import {
   createInMemoryPhotoRepo,
   createInMemoryPriceRuleRepo,
   createInMemoryWalletRepo,
+  createInMemorySubscriptionRepo,
   type InMemorySchedulingSeed,
   type InMemoryPromoSeed,
 } from "../repos";
@@ -59,6 +60,7 @@ function caller(
     promos?: InMemoryPromoSeed[];
     priceRules?: PriceRule[];
     wallet?: ReturnType<typeof createInMemoryWalletRepo>;
+    subscription?: ReturnType<typeof createInMemorySubscriptionRepo>;
   } = {},
 ) {
   const vehicle = over.vehicle ?? suv;
@@ -76,6 +78,7 @@ function caller(
         promo: createInMemoryPromoRepo(over.promos ?? []),
         priceRule: createInMemoryPriceRuleRepo(over.priceRules ?? []),
         ...(over.wallet ? { wallet: over.wallet } : {}),
+        ...(over.subscription ? { subscription: over.subscription } : {}),
       }),
     })
   );
@@ -240,6 +243,43 @@ describe("booking.createDraft", () => {
     expect(booking.walletAppliedPaise).toBe(0);
     expect(booking.totalPaise).toBe(380_000 + 40_000);
   });
+
+  it("(SUB-5) redeeming a subscription credit fully discounts the total and reserves the subscription", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({
+      customerId: CUSTOMER,
+      planId: "plan_1",
+      currentPeriodEnd: "2026-10-01T00:00:00Z",
+      creditsRemaining: 2,
+    });
+
+    const { booking, breakdown } = await caller({ subscription }).booking.createDraft({
+      ...validInput,
+      useSubscriptionCredit: true,
+    });
+
+    expect(booking.totalPaise).toBe(0);
+    expect(booking.subscriptionId).toBe(sub.id);
+    expect(breakdown.discounts).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "SUBSCRIPTION", amountPaise: -(380_000 + 40_000) })]),
+    );
+    // the credit itself isn't touched at draft time — only confirm redeems it.
+    expect((await subscription.getById(sub.id))!.creditsRemaining).toBe(2);
+  });
+
+  it("(SUB-5) is BAD_REQUEST with no active subscription", async () => {
+    await expect(
+      caller().booking.createDraft({ ...validInput, useSubscriptionCredit: true }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("(SUB-5) is PRECONDITION_FAILED with an active subscription that has no credits left", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    await subscription.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 0 });
+    await expect(
+      caller({ subscription }).booking.createDraft({ ...validInput, useSubscriptionCredit: true }),
+    ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
+  });
 });
 
 describe("booking.confirm", () => {
@@ -270,6 +310,7 @@ describe("booking.confirm", () => {
     scheduling?: InMemorySchedulingSeed;
     nowMs?: number;
     wallet?: ReturnType<typeof createInMemoryWalletRepo>;
+    subscription?: ReturnType<typeof createInMemorySubscriptionRepo>;
   } = {}) {
     return createCaller(
       makeTestContext({
@@ -285,6 +326,7 @@ describe("booking.confirm", () => {
           ),
           booking: createInMemoryBookingRepo([opts.booking ?? draft()]),
           ...(opts.wallet ? { wallet: opts.wallet } : {}),
+          ...(opts.subscription ? { subscription: opts.subscription } : {}),
         }),
       })
     );
@@ -352,6 +394,32 @@ describe("booking.confirm", () => {
     }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" });
 
     expect(await wallet.balance(CUSTOMER)).toBe(100_000);
+  });
+
+  it("pay-after (SUB-5): redeems the reserved subscription credit on confirm", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2 });
+
+    await caller({
+      booking: draft({ subscriptionId: sub.id, totalPaise: 0 }),
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+      subscription,
+    }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" });
+
+    expect((await subscription.getById(sub.id))!.creditsRemaining).toBe(1);
+  });
+
+  it("pay-after (SUB-5): CONFLICT if the subscription has no credits left by confirm time", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 0 });
+
+    await expect(
+      caller({
+        booking: draft({ subscriptionId: sub.id, totalPaise: 0 }),
+        scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 2 }, payAfterZoneIds: ["z1"] },
+        subscription,
+      }).booking.confirm({ bookingId: "bk_1", paymentMode: "PAY_AFTER" }),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
   });
 
   it("pay-now is still the default when no paymentMode is passed", async () => {

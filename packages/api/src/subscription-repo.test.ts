@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ActiveSubscriptionExistsError } from "@sayyed/types";
+import { ActiveSubscriptionExistsError, NoCreditsRemainingError } from "@sayyed/types";
 import { createInMemorySubscriptionRepo } from "./repos";
 
 const CUSTOMER = "u_cust";
@@ -41,5 +41,34 @@ describe("createInMemorySubscriptionRepo (SUB-2)", () => {
     await expect(
       repo.create({ customerId: "u_other", planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2 }),
     ).resolves.toBeDefined();
+  });
+});
+
+describe("redeemCredit (SUB-5)", () => {
+  it("decrements creditsRemaining by 1", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 3 });
+    const redeemed = await repo.redeemCredit(sub.id);
+    expect(redeemed.creditsRemaining).toBe(2);
+  });
+
+  it("rejects a redemption once credits reach zero", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 1 });
+    await repo.redeemCredit(sub.id);
+    await expect(repo.redeemCredit(sub.id)).rejects.toBeInstanceOf(NoCreditsRemainingError);
+  });
+
+  it("never goes negative under two near-simultaneous redemptions against a single credit", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 1 });
+
+    const results = await Promise.allSettled([repo.redeemCredit(sub.id), repo.redeemCredit(sub.id)]);
+    const fulfilled = results.filter((r) => r.status === "fulfilled");
+    const rejected = results.filter((r) => r.status === "rejected");
+
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect((await repo.getById(sub.id))!.creditsRemaining).toBe(0);
   });
 });

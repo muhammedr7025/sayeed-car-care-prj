@@ -442,6 +442,9 @@ model Booking {
   // totalPaise via the Pricing Engine's WALLET_CREDIT discount line); the
   // matching ledger debit is written only once the booking confirms.
   walletAppliedPaise Int           @default(0)
+  // SUB-5 — set when this booking redeems a subscription credit; the credit
+  // itself is debited only once the booking confirms.
+  subscriptionId     String?
   createdAt     DateTime           @default(now())
 
   job      Job?

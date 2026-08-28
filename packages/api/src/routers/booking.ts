@@ -3,7 +3,12 @@ import { TRPCError } from "@trpc/server";
 import { calculatePrice, type PricingSurcharge, type PricingDiscount } from "@sayyed/pricing-engine";
 import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
-import { VehicleSegmentSchema, PaymentModeSchema, InsufficientWalletBalanceError } from "@sayyed/types";
+import {
+  VehicleSegmentSchema,
+  PaymentModeSchema,
+  InsufficientWalletBalanceError,
+  NoCreditsRemainingError,
+} from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
 import { DEFAULT_SCHEDULING } from "../scheduling-config";
@@ -20,6 +25,11 @@ const createDraftInput = z.object({
   /** WAL-4 — how much wallet balance to apply; capped server-side at the
    *  customer's actual balance, never trusted as-is. */
   walletApplyPaise: z.number().int().nonnegative().optional(),
+  /** SUB-5 — redeem one credit from the customer's active subscription
+   *  instead of paying. Blocks (doesn't fall back to pay-as-you-go) if there
+   *  is no active subscription or it has no credits left — a documented
+   *  product decision, not an oversight. */
+  useSubscriptionCredit: z.boolean().optional(),
 });
 
 export const bookingRouter = router({
@@ -64,7 +74,7 @@ export const bookingRouter = router({
   createDraft: protectedProcedure.input(createDraftInput).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
     const customerId = ctx.principal.userId;
-    const { catalog, vehicle, address, booking, promo, priceRule, wallet } = ctx.repos;
+    const { catalog, vehicle, address, booking, promo, priceRule, wallet, subscription } = ctx.repos;
 
     const service = await catalog.getById(input.serviceId);
     if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
@@ -113,6 +123,25 @@ export const bookingRouter = router({
       }
     }
 
+    // SUB-5 — redeeming a subscription credit is a 100%-off SUBSCRIPTION
+    // discount line, reusing the Pricing Engine's existing discount kind
+    // rather than inventing a new one. Blocks (BAD_REQUEST/PRECONDITION_
+    // FAILED) rather than silently falling back to pay-as-you-go — the
+    // credit itself isn't actually redeemed yet, only reserved by recording
+    // `subscriptionId` on the draft; the redemption happens at confirm.
+    let subscriptionId: string | undefined;
+    if (input.useSubscriptionCredit) {
+      const activeSub = await subscription.getActiveForCustomer(customerId);
+      if (!activeSub) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "no active subscription" });
+      }
+      if (activeSub.creditsRemaining <= 0) {
+        throw new TRPCError({ code: "PRECONDITION_FAILED", message: "no subscription credits remaining" });
+      }
+      subscriptionId = activeSub.id;
+      discounts = [...discounts, { code: "SUBSCRIPTION", planId: activeSub.planId, percentOff: 100 }];
+    }
+
     // ADM-2 — active zone / peak-slot surcharge rules feed the Pricing Engine.
     // (The CRUD + audit trail is ADM-2's; this is the surcharge *feed*.)
     const surcharges: PricingSurcharge[] = [];
@@ -154,6 +183,7 @@ export const bookingRouter = router({
       priceTraceId: breakdown.traceId,
       totalPaise: breakdown.totalPaise,
       ...(walletAppliedPaise > 0 ? { walletAppliedPaise } : {}),
+      ...(subscriptionId ? { subscriptionId } : {}),
       ...(input.promoCode ? { promoCode: input.promoCode } : {}),
     });
 
@@ -263,6 +293,24 @@ export const bookingRouter = router({
               throw new TRPCError({
                 code: "CONFLICT",
                 message: "your wallet balance has changed since this booking was priced — please rebook",
+              });
+            }
+            throw err;
+          }
+        }
+        // SUB-5 — same reasoning as the wallet debit above: nothing's been
+        // collected yet, so a credit that's disappeared since the draft was
+        // made (e.g. the subscription was cancelled) fails the confirm
+        // rather than silently honoring a 100%-off line that was never
+        // actually redeemed.
+        if (booking.subscriptionId) {
+          try {
+            await ctx.repos.subscription.redeemCredit(booking.subscriptionId);
+          } catch (err) {
+            if (err instanceof NoCreditsRemainingError) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "your subscription has no credits left — please rebook",
               });
             }
             throw err;

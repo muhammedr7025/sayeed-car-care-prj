@@ -1,5 +1,5 @@
 import type { SubscriptionRepo, Subscription, SubscriptionStatus } from "@sayyed/types";
-import { ActiveSubscriptionExistsError } from "@sayyed/types";
+import { ActiveSubscriptionExistsError, NoCreditsRemainingError } from "@sayyed/types";
 import type { PrismaClient, Subscription as PrismaSubscription } from "@prisma/client";
 
 function fromRow(row: PrismaSubscription): Subscription {
@@ -61,6 +61,16 @@ export function createPrismaSubscriptionRepo(prisma: PrismaClient): Subscription
           },
         }),
       );
+    },
+    async redeemCredit(id) {
+      return prisma.$transaction(async (tx) => {
+        const sub = await tx.subscription.findUnique({ where: { id } });
+        if (!sub) throw new Error(`subscription ${id} not found`);
+        if (sub.creditsRemaining <= 0) throw new NoCreditsRemainingError(id);
+        return fromRow(
+          await tx.subscription.update({ where: { id }, data: { creditsRemaining: { decrement: 1 } } }),
+        );
+      });
     },
   };
 }
