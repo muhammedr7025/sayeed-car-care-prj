@@ -147,6 +147,9 @@ importers:
       '@sayyed/db':
         specifier: workspace:*
         version: link:../../packages/db
+      '@sayyed/geo':
+        specifier: workspace:*
+        version: link:../../packages/geo
       '@sayyed/pricing-engine':
         specifier: workspace:*
         version: link:../../packages/pricing-engine

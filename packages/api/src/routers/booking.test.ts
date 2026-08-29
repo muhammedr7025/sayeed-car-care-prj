@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem, AddOn, Vehicle, Booking, PhotoAsset, PriceRule } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn, Vehicle, Booking, PhotoAsset, PriceRule, Address } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import {
@@ -507,6 +507,7 @@ describe("booking.get", () => {
     jobStatusByBooking?: Record<string, string>;
     photos?: PhotoAsset[];
     lastKnownGeo?: { lat: number; lng: number } | null;
+    addresses?: Address[];
   } = {}) {
     const booking = opts.booking ?? draft();
     const jobId = "job_1";
@@ -516,6 +517,7 @@ describe("booking.get", () => {
         repos: makeTestRepos({
           booking: createInMemoryBookingRepo([booking]),
           photo: createInMemoryPhotoRepo(opts.photos ?? []),
+          address: createInMemoryAddressRepo(opts.addresses ?? []),
           job: {
             async listQueueForWorker() {
               return [];
@@ -637,6 +639,25 @@ describe("booking.get", () => {
     }).booking.get({ bookingId: "bk_1" });
     expect(withPosition.lastKnownGeo).toEqual({ lat: 12.9, lng: 77.6 });
     expect(withPosition.lastLocationAt).toBe("2026-08-27T04:10:00Z");
+  });
+
+  it("(GPS-5) surfaces the booking address's geo as the tracking destination", async () => {
+    const address: Address = {
+      id: "addr_1",
+      ownerId: CUSTOMER,
+      line: "Prestige Lakeside Habitat",
+      pincode: "560087",
+      geo: { lat: 12.9716, lng: 77.5946 },
+      zoneId: "z1",
+      createdAt: "2026-08-01T00:00:00Z",
+    };
+    const result = await caller({ addresses: [address] }).booking.get({ bookingId: "bk_1" });
+    expect(result.destinationGeo).toEqual({ lat: 12.9716, lng: 77.5946 });
+  });
+
+  it("(GPS-5) is null when the booking's address can't be resolved", async () => {
+    const result = await caller().booking.get({ bookingId: "bk_1" });
+    expect(result.destinationGeo).toBeNull();
   });
 });
 

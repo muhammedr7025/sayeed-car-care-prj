@@ -6,6 +6,7 @@ import { BookingTracker } from "../../../components/tracking/BookingTracker";
 import { AdditionalWorkCard } from "../../../components/tracking/AdditionalWorkCard";
 import { ReviewForm } from "../../../components/tracking/ReviewForm";
 import { TipPrompt } from "../../../components/tracking/TipPrompt";
+import { LiveTrackingMap } from "../../../components/tracking/LiveTrackingMap";
 
 /** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
  *  additional-work requests every 15s so the screen stays live without a
@@ -29,6 +30,14 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
     enabled: completed,
   });
   const addTip = useMutation(trpc.tip.add.mutationOptions());
+  // GPS-5 — only fetch a channel while the worker is actually EN_ROUTE; a
+  // channel exists for every booking, but there's nothing to track outside
+  // that window.
+  const enRoute = query.data?.jobStatus === "EN_ROUTE";
+  const channelQuery = useQuery({
+    ...trpc.booking.channelFor.queryOptions({ bookingId }),
+    enabled: enRoute,
+  });
 
   if (query.isLoading) {
     return (
@@ -67,6 +76,15 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
         beforePhotoUrls={query.data.beforePhotoUrls}
         afterPhotoUrls={query.data.afterPhotoUrls}
       />
+
+      {enRoute && channelQuery.data ? (
+        <LiveTrackingMap
+          channel={channelQuery.data.channel}
+          destinationGeo={query.data.destinationGeo ?? null}
+          initialPosition={query.data.lastKnownGeo ?? null}
+          initialPositionAt={query.data.lastLocationAt ?? null}
+        />
+      ) : null}
 
       {query.data.booking.status === "COMPLETED" && reviewQuery.data === null ? (
         <ReviewForm

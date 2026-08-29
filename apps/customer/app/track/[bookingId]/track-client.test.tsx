@@ -70,10 +70,48 @@ describe("TrackClient", () => {
       if (path === "booking.get") return { booking, jobStatus: "EN_ROUTE" };
       if (path === "additionalWork.forBooking") return [];
       if (path === "review.forBooking") return null;
+      if (path === "booking.channelFor") return { channel: "booking:bk_1" };
       throw new Error(`unexpected path: ${path}`);
     });
 
     expect(await screen.findByRole("list", { name: /job status/i })).toBeInTheDocument();
+  });
+
+  it("shows the live tracking map once the worker is EN_ROUTE (GPS-5)", async () => {
+    renderTrack((path, input) => {
+      if (path === "booking.get") {
+        return {
+          booking,
+          jobStatus: "EN_ROUTE",
+          lastKnownGeo: { lat: 12.9, lng: 77.6 },
+          lastLocationAt: "2026-09-01T03:00:00Z",
+          destinationGeo: { lat: 12.97, lng: 77.59 },
+        };
+      }
+      if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
+      if (path === "booking.channelFor") {
+        expect(input).toEqual({ bookingId: "bk_1" });
+        return { channel: "booking:bk_1" };
+      }
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    const map = await screen.findByRole("region", { name: /live location/i });
+    expect(map).toHaveTextContent(/arriving in about/i);
+  });
+
+  it("does not fetch a channel or show the map before the worker is EN_ROUTE", async () => {
+    renderTrack((path) => {
+      if (path === "booking.get") return { booking, jobStatus: "WORKER_ASSIGNED" };
+      if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
+      if (path === "booking.channelFor") throw new Error("should not be called");
+      throw new Error(`unexpected path: ${path}`);
+    });
+
+    await screen.findByRole("list", { name: /job status/i });
+    expect(screen.queryByRole("region", { name: /live location/i })).not.toBeInTheDocument();
   });
 
   it("surfaces a load failure as an alert", async () => {

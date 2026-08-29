@@ -61,6 +61,11 @@ export const bookingRouter = router({
         afterPhotoUrls = afterPhotos.map((p) => toPhotoUrl(p.storageKey));
       }
 
+      // GPS-5 — the map's destination pin. `listByOwner` already returns the
+      // full `Address` (geo included); no new repo method needed for one field.
+      const addresses = await ctx.repos.address.listByOwner(ctx.principal.userId);
+      const destinationGeo = addresses.find((a) => a.id === booking.addressId)?.geo ?? null;
+
       return {
         booking,
         jobStatus: job?.status ?? null,
@@ -68,6 +73,7 @@ export const bookingRouter = router({
         afterPhotoUrls,
         lastKnownGeo: job?.lastKnownGeo ?? null,
         lastLocationAt: job?.lastLocationAt ?? null,
+        destinationGeo,
       };
     }),
 
