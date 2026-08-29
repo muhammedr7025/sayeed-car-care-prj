@@ -400,6 +400,30 @@ model NotificationOutbox {
   createdAt DateTime @default(now())
 }
 
+/** An admin-authored marketing campaign against a customer segment (MKT-2).
+ *  `segmentFilter` is `@sayyed/api`'s `SegmentFilter`, persisted as JSON. */
+model Campaign {
+  id            String   @id @default(cuid())
+  name          String
+  segmentFilter Json
+  messageBody   String
+  createdAt     DateTime @default(now())
+
+  sends CampaignSend[]
+}
+
+/** One customer sent one campaign (MKT-2) — the idempotency ledger
+ *  `sendCampaign` uses so re-triggering never double-sends. */
+model CampaignSend {
+  id         String   @id @default(cuid())
+  campaignId String
+  campaign   Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  customerId String
+  sentAt     DateTime @default(now())
+
+  @@unique([campaignId, customerId])
+}
+
 /** One customer review per completed booking (RATE-1). */
 model Review {
   id         String   @id @default(cuid())

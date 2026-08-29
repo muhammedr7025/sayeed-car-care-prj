@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import type { ServiceCatalogItem, AddOn } from "@sayyed/types";
+import type { ServiceCatalogItem, AddOn, CustomerSegmentProfile } from "@sayyed/types";
 import { appRouter, createCallerFactory } from "../index";
 import { makeTestContext, makeTestRepos } from "../testing";
 import { createInMemoryCatalogRepo } from "../repos";
@@ -471,5 +471,121 @@ describe("SUB-1: subscription plan catalog", () => {
     await expect(
       api.admin.createSubscriptionPlan({ name: "A", cadence: "MONTHLY", includedCredits: 1, pricePaise: 500_00, active: true })
     ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("MKT-2: campaigns", () => {
+  const profile = (over: Partial<CustomerSegmentProfile> = {}): CustomerSegmentProfile => ({
+    customerId: "c1",
+    zoneId: "z1",
+    vehicleSegments: ["SUV"],
+    subscriptionStatus: "NONE",
+    lastBookingAtIso: null,
+    ...over,
+  });
+
+  async function campaignCaller(opts: {
+    role?: "admin" | "manager";
+    profiles?: ReturnType<typeof profile>[];
+    notificationSender?: { send: (args: unknown) => Promise<void> | void };
+  } = {}) {
+    const { createInMemoryMarketingRepo, createInMemoryCampaignRepo, createInMemoryAuditRepo } = await import("../repos");
+    const marketing = createInMemoryMarketingRepo(opts.profiles ?? []);
+    const campaign = createInMemoryCampaignRepo();
+    const audit = createInMemoryAuditRepo();
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: opts.role ?? "admin", zoneIds: [] },
+        repos: makeTestRepos({ marketing, campaign, audit }),
+        notificationSender: opts.notificationSender ?? null,
+      })
+    );
+    return { api, campaign, audit };
+  }
+
+  it("creates a campaign against a segment and audits it", async () => {
+    const { api, audit } = await campaignCaller();
+    const created = await api.admin.createCampaign({
+      name: "Win back SUV owners",
+      segmentFilter: { vehicleSegment: "SUV" },
+      messageBody: "We miss you! 20% off your next wash.",
+    });
+    expect(created).toMatchObject({ name: "Win back SUV owners", messageBody: expect.stringContaining("20%") });
+    expect((await audit.listRecent(10)).map((e) => e.action)).toEqual(["campaign.create"]);
+  });
+
+  it("counts the matching segment before sending", async () => {
+    const { api } = await campaignCaller({
+      profiles: [profile({ customerId: "c1", vehicleSegments: ["SUV"] }), profile({ customerId: "c2", vehicleSegments: ["HATCHBACK"] })],
+    });
+    const result = await api.admin.campaignSegmentCount({ segmentFilter: { vehicleSegment: "SUV" } });
+    expect(result).toEqual({ count: 1 });
+  });
+
+  it("sends to every matching customer exactly once, and skips them on a re-send", async () => {
+    const sent: unknown[] = [];
+    const { api, audit } = await campaignCaller({
+      profiles: [profile({ customerId: "c1" }), profile({ customerId: "c2" })],
+      notificationSender: { send: (args) => void sent.push(args) },
+    });
+    const created = await api.admin.createCampaign({
+      name: "All customers",
+      segmentFilter: {},
+      messageBody: "Hello!",
+    });
+
+    const first = await api.admin.sendCampaign({ campaignId: created.id });
+    expect(first).toEqual({ matched: 2, sent: 2, skipped: 0 });
+    expect(sent).toHaveLength(2);
+    expect(sent[0]).toMatchObject({ event: "MARKETING_CAMPAIGN", channels: ["WHATSAPP"], payload: { message: "Hello!" } });
+
+    const second = await api.admin.sendCampaign({ campaignId: created.id });
+    expect(second).toEqual({ matched: 2, sent: 0, skipped: 2 });
+    expect(sent).toHaveLength(2); // no new sends
+    expect((await audit.listRecent(10)).map((e) => e.action)).toEqual(["campaign.send", "campaign.send", "campaign.create"]);
+  });
+
+  it("is NOT_FOUND for an unknown campaign", async () => {
+    const { api } = await campaignCaller();
+    await expect(api.admin.sendCampaign({ campaignId: "nope" })).rejects.toMatchObject({ code: "NOT_FOUND" });
+  });
+
+  it("is FORBIDDEN for a manager token", async () => {
+    const { api } = await campaignCaller({ role: "manager" });
+    await expect(
+      api.admin.createCampaign({ name: "A", segmentFilter: {}, messageBody: "x" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+  });
+});
+
+describe("MKT-4: admin.retentionCurve", () => {
+  it("computes a cohort retention curve from real customer activity", async () => {
+    const { createInMemoryMarketingRepo } = await import("../repos");
+    const marketing = createInMemoryMarketingRepo([], [
+      { customerId: "c1", signupMonth: "2026-06", activeMonths: ["2026-06", "2026-07"] },
+      { customerId: "c2", signupMonth: "2026-06", activeMonths: ["2026-06"] },
+    ]);
+    const api = createCaller(
+      makeTestContext({ principal: { userId: "u_admin", role: "admin", zoneIds: [] }, repos: makeTestRepos({ marketing }) })
+    );
+
+    const curve = await api.admin.retentionCurve({ maxMonthsSinceSignup: 1 });
+    expect(curve).toEqual([
+      {
+        cohortMonth: "2026-06",
+        cohortSize: 2,
+        curve: [
+          { monthsSinceSignup: 0, retainedPct: 100, cohortSize: 2 },
+          { monthsSinceSignup: 1, retainedPct: 50, cohortSize: 2 },
+        ],
+      },
+    ]);
+  });
+
+  it("is FORBIDDEN for a manager token", async () => {
+    const api = createCaller(
+      makeTestContext({ principal: { userId: "u_mgr", role: "manager", zoneIds: [] }, repos: makeTestRepos() })
+    );
+    await expect(api.admin.retentionCurve({})).rejects.toMatchObject({ code: "FORBIDDEN" });
   });
 });

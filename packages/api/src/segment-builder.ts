@@ -1,18 +1,9 @@
-import type { VehicleSegment } from "@sayyed/types";
+import type { CustomerSegmentProfile, CustomerSubscriptionStatus, VehicleSegment } from "@sayyed/types";
 
-export type CustomerSubscriptionStatus = "ACTIVE" | "PAUSED" | "CANCELLED" | "NONE";
-
-/** A customer's marketing-relevant attributes, denormalized for the segment
- *  builder (MKT-1) — the caller resolves this from vehicles/subscriptions/
- *  bookings; the builder itself never touches a repo. */
-export interface CustomerSegmentProfile {
-  customerId: string;
-  zoneId: string | null;
-  vehicleSegments: readonly VehicleSegment[];
-  subscriptionStatus: CustomerSubscriptionStatus;
-  /** `null` if the customer has never completed a booking. */
-  lastBookingAtIso: string | null;
-}
+// MKT-2 — the profile shape moved to `@sayyed/types` (`MarketingRepo`) once a
+// real repo needed to produce it; re-exported here so existing imports of
+// `./segment-builder` keep working unchanged.
+export type { CustomerSegmentProfile, CustomerSubscriptionStatus };
 
 export interface SegmentFilter {
   zoneId?: string;

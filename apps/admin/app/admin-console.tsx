@@ -8,6 +8,7 @@ import { useTRPC } from "../lib/trpc";
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 const SEGMENTS = ["HATCHBACK", "SEDAN", "SUV", "LUXURY"] as const;
 const SUBSCRIPTION_CADENCES = ["MONTHLY", "QUARTERLY"] as const;
+const CUSTOMER_SUBSCRIPTION_STATUSES = ["ACTIVE", "PAUSED", "CANCELLED", "NONE"] as const;
 const STAFF_ROLES = ["worker", "manager", "admin", "super_admin"] as const;
 const parseZoneIds = (raw: string): string[] =>
   raw
@@ -31,6 +32,8 @@ export function AdminConsole() {
       <StaffSection />
       <UpsellSection />
       <SubscriptionPlansSection />
+      <CampaignsSection />
+      <RetentionSection />
     </main>
   );
 }
@@ -757,6 +760,183 @@ function SubscriptionPlansSection() {
           Add plan
         </Button>
       </form>
+    </section>
+  );
+}
+
+// --- MKT-1/2/4: segment builder + campaigns --------------------------------
+
+function CampaignsSection() {
+  const trpc = useTRPC();
+  const campaigns = useQuery(trpc.admin.campaigns.queryOptions());
+  const createCampaign = useMutation(trpc.admin.createCampaign.mutationOptions());
+  const sendCampaign = useMutation(trpc.admin.sendCampaign.mutationOptions());
+
+  const [zoneId, setZoneId] = useState("");
+  const [vehicleSegment, setVehicleSegment] = useState<(typeof SEGMENTS)[number] | "">("");
+  const [subscriptionStatus, setSubscriptionStatus] = useState<(typeof CUSTOMER_SUBSCRIPTION_STATUSES)[number] | "">("");
+  const [churnRiskDays, setChurnRiskDays] = useState("");
+  const [campaignName, setCampaignName] = useState("");
+  const [messageBody, setMessageBody] = useState("");
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [sendResult, setSendResult] = useState<string | null>(null);
+  const [sendError, setSendError] = useState<string | null>(null);
+
+  const segmentFilter: Record<string, unknown> = {
+    ...(zoneId.trim() ? { zoneId: zoneId.trim() } : {}),
+    ...(vehicleSegment ? { vehicleSegment } : {}),
+    ...(subscriptionStatus ? { subscriptionStatus } : {}),
+    ...(churnRiskDays.trim() && Number(churnRiskDays) > 0 ? { churnRiskDays: Number(churnRiskDays) } : {}),
+  };
+  const segmentCount = useQuery(trpc.admin.campaignSegmentCount.queryOptions({ segmentFilter }));
+
+  const canCreate = campaignName.trim() !== "" && messageBody.trim() !== "";
+
+  return (
+    <section aria-label="Campaigns">
+      <h2>Campaigns</h2>
+
+      <h3>Segment builder</h3>
+      <label htmlFor="campaign-zone">Zone id</label>
+      <input id="campaign-zone" value={zoneId} onChange={(e) => setZoneId(e.target.value)} />
+
+      <label htmlFor="campaign-vehicle-segment">Vehicle segment</label>
+      <select
+        id="campaign-vehicle-segment"
+        value={vehicleSegment}
+        onChange={(e) => setVehicleSegment(e.target.value as (typeof SEGMENTS)[number] | "")}
+      >
+        <option value="">Any</option>
+        {SEGMENTS.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+
+      <label htmlFor="campaign-sub-status">Subscription status</label>
+      <select
+        id="campaign-sub-status"
+        value={subscriptionStatus}
+        onChange={(e) => setSubscriptionStatus(e.target.value as (typeof CUSTOMER_SUBSCRIPTION_STATUSES)[number] | "")}
+      >
+        <option value="">Any</option>
+        {CUSTOMER_SUBSCRIPTION_STATUSES.map((s) => (
+          <option key={s} value={s}>
+            {s}
+          </option>
+        ))}
+      </select>
+
+      <label htmlFor="campaign-churn-days">Churn risk (days since last booking)</label>
+      <input
+        id="campaign-churn-days"
+        inputMode="numeric"
+        value={churnRiskDays}
+        onChange={(e) => setChurnRiskDays(e.target.value.replace(/\D/g, ""))}
+      />
+
+      {segmentCount.data ? <p>{segmentCount.data.count} matching customers</p> : null}
+
+      <h3>Create a campaign</h3>
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canCreate) return;
+          setCreateError(null);
+          try {
+            await createCampaign.mutateAsync({ name: campaignName.trim(), segmentFilter, messageBody: messageBody.trim() });
+            setCampaignName("");
+            setMessageBody("");
+            await campaigns.refetch();
+          } catch (err) {
+            setCreateError(err instanceof Error ? err.message : "Could not create this campaign.");
+          }
+        }}
+      >
+        <label htmlFor="campaign-name">Campaign name</label>
+        <input id="campaign-name" value={campaignName} onChange={(e) => setCampaignName(e.target.value)} />
+        <label htmlFor="campaign-message">Message</label>
+        <textarea id="campaign-message" value={messageBody} onChange={(e) => setMessageBody(e.target.value)} />
+        {createError ? <p role="alert">{createError}</p> : null}
+        <Button type="submit" disabled={!canCreate}>
+          Create campaign
+        </Button>
+      </form>
+
+      <h3>Existing campaigns</h3>
+      {campaigns.data ? (
+        <ul>
+          {campaigns.data.map((c) => (
+            <li key={c.id}>
+              {c.name}
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={async () => {
+                  setSendError(null);
+                  setSendResult(null);
+                  try {
+                    const result = await sendCampaign.mutateAsync({ campaignId: c.id });
+                    setSendResult(
+                      `Sent to ${result.sent} customers (${result.skipped} already sent, ${result.matched} matched).`
+                    );
+                  } catch (err) {
+                    setSendError(err instanceof Error ? err.message : "Could not send this campaign.");
+                  }
+                }}
+              >
+                Send
+              </Button>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {sendError ? <p role="alert">{sendError}</p> : null}
+      {sendResult ? <p role="status">{sendResult}</p> : null}
+    </section>
+  );
+}
+
+// --- MKT-3/4: cohort retention curve ---------------------------------------
+
+function RetentionSection() {
+  const trpc = useTRPC();
+  const retention = useQuery(trpc.admin.retentionCurve.queryOptions({}));
+  const maxMonths = Math.max(0, ...(retention.data ?? []).map((c) => c.curve.length - 1));
+
+  return (
+    <section aria-label="Retention">
+      <h2>Retention</h2>
+      {retention.isLoading ? <p role="status">Loading retention…</p> : null}
+      {retention.data ? (
+        retention.data.length === 0 ? (
+          <p>Not enough customer history yet to compute retention.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Cohort</th>
+                <th>Size</th>
+                {Array.from({ length: maxMonths + 1 }, (_, n) => (
+                  <th key={n}>+{n}mo</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {retention.data.map((cohort) => (
+                <tr key={cohort.cohortMonth}>
+                  <td>{cohort.cohortMonth}</td>
+                  <td>{cohort.cohortSize}</td>
+                  {cohort.curve.map((point) => (
+                    <td key={point.monthsSinceSignup}>{point.retainedPct}%</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
+      ) : null}
     </section>
   );
 }

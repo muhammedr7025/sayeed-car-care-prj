@@ -1,12 +1,9 @@
-/** A customer's signup month and every subsequent month they had ≥1 booking
- *  in — the raw material for a cohort retention curve (MKT-3). */
-export interface CustomerActivity {
-  customerId: string;
-  /** "YYYY-MM" */
-  signupMonth: string;
-  /** "YYYY-MM" months in which this customer had ≥1 booking. */
-  activeMonths: readonly string[];
-}
+import type { CustomerActivity } from "@sayyed/types";
+
+// MKT-4 — the profile shape moved to `@sayyed/types` (`MarketingRepo`) once a
+// real repo needed to produce it; re-exported here so existing imports of
+// `./cohort-retention` keep working unchanged.
+export type { CustomerActivity };
 
 export interface CohortCurvePoint {
   monthsSinceSignup: number;

@@ -36,6 +36,8 @@ import {
   createInMemorySubscriptionRepo,
   createInMemoryHistoryRepo,
   createInMemoryNotificationRepo,
+  createInMemoryMarketingRepo,
+  createInMemoryCampaignRepo,
 } from "./repos";
 
 /** A full in-memory `Repos` bundle; override only the ports a test drives. */
@@ -75,6 +77,8 @@ export function makeTestRepos(overrides: Partial<Repos> = {}): Repos {
     subscription: createInMemorySubscriptionRepo(),
     history: createInMemoryHistoryRepo(),
     notification: createInMemoryNotificationRepo(),
+    marketing: createInMemoryMarketingRepo(),
+    campaign: createInMemoryCampaignRepo(),
     processedEvents: createInMemoryProcessedEventStore(),
     ...overrides,
   };

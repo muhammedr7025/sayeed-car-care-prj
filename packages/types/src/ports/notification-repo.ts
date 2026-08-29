@@ -12,7 +12,12 @@ export type NotificationEvent =
   | "SERVICE_COMPLETED"
   | "INVOICE_READY"
   | "SUBSCRIPTION_RENEWAL"
-  | "WIN_BACK";
+  | "WIN_BACK"
+  /** MKT-2 — an admin-authored campaign send, not a booking-lifecycle event.
+   *  Dispatched directly via `ctx.notificationSender`, not through this
+   *  outbox — `CampaignRepo.recordSendIfNew`'s per-(campaign, customer)
+   *  ledger is the idempotency primitive for this one. */
+  | "MARKETING_CAMPAIGN";
 
 export type NotificationChannel = "WHATSAPP" | "EMAIL" | "SMS" | "PUSH";
 

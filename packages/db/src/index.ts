@@ -48,5 +48,7 @@ export { createPrismaPerformanceRepo } from "./performance-repo";
 export { createPrismaInventoryRepo } from "./inventory-repo";
 export { createPrismaSubscriptionPlanRepo } from "./subscription-plan-repo";
 export { createPrismaSubscriptionRepo } from "./subscription-repo";
+export { createPrismaMarketingRepo } from "./marketing-repo";
+export { createPrismaCampaignRepo } from "./campaign-repo";
 export { DPDP_RETENTION_DAYS, isExpired, purgeExpiredPii } from "./retention";
 export type { PiiDataClass } from "./retention";

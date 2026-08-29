@@ -8,3 +8,4 @@ export {
 } from "./trpc";
 export type { Context } from "./context";
 export type { UsageAnomalyFlag } from "./inventory-anomaly";
+export type { CohortRetention, CohortCurvePoint } from "./cohort-retention";

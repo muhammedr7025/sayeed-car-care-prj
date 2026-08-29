@@ -17,6 +17,7 @@ const EVENT_TEMPLATES: Record<NotificationEvent, string> = {
   INVOICE_READY: "invoice_ready",
   SUBSCRIPTION_RENEWAL: "subscription_renewal",
   WIN_BACK: "win_back",
+  MARKETING_CAMPAIGN: "marketing_campaign",
 };
 
 export interface WhatsAppSendRequest {

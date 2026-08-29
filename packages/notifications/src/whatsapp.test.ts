@@ -22,6 +22,7 @@ describe("buildWhatsAppRequest", () => {
       "INVOICE_READY",
       "SUBSCRIPTION_RENEWAL",
       "WIN_BACK",
+      "MARKETING_CAMPAIGN",
     ] as const;
     const names = events.map((event) => buildWhatsAppRequest("p", { to: "+91", event, payload: {} }).body.template.name);
     expect(new Set(names).size).toBe(events.length);

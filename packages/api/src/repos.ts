@@ -62,6 +62,12 @@ import type {
   NotificationRepo,
   NotificationEvent,
   NotificationChannel,
+  MarketingRepo,
+  CustomerSegmentProfile,
+  CustomerActivity,
+  CampaignRepo,
+  Campaign,
+  NewCampaign,
   TipRepo,
   Tip,
   ConsumableRepo,
@@ -134,6 +140,8 @@ export interface Repos {
   subscription: SubscriptionRepo;
   history: HistoryRepo;
   notification: NotificationRepo;
+  marketing: MarketingRepo;
+  campaign: CampaignRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -1548,6 +1556,52 @@ export function createInMemoryNotificationRepo(): NotificationRepo & {
       const dedupeKey = `${bookingId}:${event}`;
       if (records.some((r) => r.dedupeKey === dedupeKey)) return false;
       records.push({ dedupeKey, event, channels, payload });
+      return true;
+    },
+  };
+}
+
+/** In-memory `MarketingRepo` for tests and local dev (MKT-2/3) — each seed IS
+ *  the array its method returns; no assembly logic to fake. */
+export function createInMemoryMarketingRepo(
+  profiles: CustomerSegmentProfile[] = [],
+  activity: CustomerActivity[] = []
+): MarketingRepo {
+  return {
+    async customerProfiles() {
+      return profiles;
+    },
+    async customerActivity() {
+      return activity;
+    },
+  };
+}
+
+/** In-memory `CampaignRepo` for tests and local dev (MKT-2). */
+export function createInMemoryCampaignRepo(
+  seed: Campaign[] = []
+): CampaignRepo & { campaigns: Campaign[]; sends: { campaignId: string; customerId: string }[] } {
+  const campaigns = [...seed];
+  const sends: { campaignId: string; customerId: string }[] = [];
+  let counter = seed.length;
+  return {
+    campaigns,
+    sends,
+    async create(input: NewCampaign) {
+      counter += 1;
+      const created: Campaign = { id: `camp_${counter}`, createdAt: new Date().toISOString(), ...input };
+      campaigns.push(created);
+      return created;
+    },
+    async getById(id) {
+      return campaigns.find((c) => c.id === id) ?? null;
+    },
+    async listAll() {
+      return campaigns;
+    },
+    async recordSendIfNew(campaignId, customerId) {
+      if (sends.some((s) => s.campaignId === campaignId && s.customerId === customerId)) return false;
+      sends.push({ campaignId, customerId });
       return true;
     },
   };

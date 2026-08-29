@@ -32,3 +32,5 @@ export * from "./subscription-plan-repo";
 export * from "./subscription-repo";
 export * from "./history-repo";
 export * from "./notification-repo";
+export * from "./marketing-repo";
+export * from "./campaign-repo";

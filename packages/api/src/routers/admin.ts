@@ -9,14 +9,27 @@ import {
   PhoneE164Schema,
   NewUpsellItemSchema,
   NewSubscriptionPlanSchema,
+  VehicleSegmentSchema,
 } from "@sayyed/types";
 import { router, adminProcedure, superAdminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
+import { resolveSegment, type SegmentFilter } from "../segment-builder";
+import { computeCohortRetention } from "../cohort-retention";
 
 /** ADM-6 — staff roles a `super_admin` may provision or move an account
  *  into. `customer` is deliberately excluded: that path is self-service only
  *  (AUTH-3), never admin-provisioned. */
 const StaffRoleSchema = z.enum(["worker", "manager", "admin", "super_admin"]);
+
+/** Mirrors `@sayyed/api`'s `SegmentFilter` shape (MKT-2) — kept local to the
+ *  router since `SegmentFilter` itself is a plain TS interface, not a Zod
+ *  schema, and this is the only place a client submits one over the wire. */
+const SegmentFilterSchema = z.object({
+  zoneId: z.string().min(1).optional(),
+  vehicleSegment: VehicleSegmentSchema.optional(),
+  subscriptionStatus: z.enum(["ACTIVE", "PAUSED", "CANCELLED", "NONE"]).optional(),
+  churnRiskDays: z.number().int().positive().optional(),
+});
 
 const NewServiceSchema = ServiceCatalogItemSchema.omit({ id: true, createdAt: true });
 const ServicePatchSchema = NewServiceSchema.partial();
@@ -346,5 +359,86 @@ export const adminRouter = router({
         updated
       );
       return updated;
+    }),
+
+  // --- MKT-2: marketing campaigns ------------------------------------------
+
+  campaigns: adminProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.campaign.listAll();
+  }),
+
+  /** A live matching-customer count for a segment filter, before creating or
+   *  sending a campaign against it (MKT-4's "show a count before sending"). */
+  campaignSegmentCount: adminProcedure
+    .input(z.object({ segmentFilter: SegmentFilterSchema }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const profiles = await ctx.repos.marketing.customerProfiles();
+      const matched = resolveSegment(profiles, input.segmentFilter as SegmentFilter, new Date(ctx.now()).toISOString());
+      return { count: matched.length };
+    }),
+
+  createCampaign: adminProcedure
+    .input(z.object({ name: z.string().min(1), segmentFilter: SegmentFilterSchema, messageBody: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const created = await ctx.repos.campaign.create(input);
+      await audit(ctx.repos, ctx.principal.userId, "campaign.create", "Campaign", created.id, null, created);
+      return created;
+    }),
+
+  /**
+   * Resolves the campaign's segment and sends to every matching customer not
+   * already sent to (MKT-2) — `CampaignRepo.recordSendIfNew`'s per-(campaign,
+   * customer) ledger is what makes re-triggering safe, not the notification
+   * outbox (`notify()`'s `(bookingId, event)` key doesn't fit a campaign,
+   * which has no booking). Audit-logged once per call with the counts, not
+   * once per recipient.
+   */
+  sendCampaign: adminProcedure
+    .input(z.object({ campaignId: z.string().min(1) }))
+    .mutation(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const campaign = await ctx.repos.campaign.getById(input.campaignId);
+      if (!campaign) throw new TRPCError({ code: "NOT_FOUND", message: "unknown campaign" });
+
+      const profiles = await ctx.repos.marketing.customerProfiles();
+      const matched = resolveSegment(
+        profiles,
+        campaign.segmentFilter as SegmentFilter,
+        new Date(ctx.now()).toISOString()
+      );
+
+      let sentCount = 0;
+      let skippedCount = 0;
+      for (const customerId of matched) {
+        const isNew = await ctx.repos.campaign.recordSendIfNew(campaign.id, customerId);
+        if (!isNew) {
+          skippedCount += 1;
+          continue;
+        }
+        await ctx.notificationSender?.send({
+          event: "MARKETING_CAMPAIGN",
+          channels: ["WHATSAPP"],
+          bookingId: `campaign:${campaign.id}:${customerId}`,
+          payload: { message: campaign.messageBody },
+        });
+        sentCount += 1;
+      }
+
+      const result = { matched: matched.length, sent: sentCount, skipped: skippedCount };
+      await audit(ctx.repos, ctx.principal.userId, "campaign.send", "Campaign", campaign.id, null, result);
+      return result;
+    }),
+
+  /** Cohort retention curve (MKT-3/4) — grouped by signup month, one curve
+   *  per cohort, month 0 always 100%. */
+  retentionCurve: adminProcedure
+    .input(z.object({ maxMonthsSinceSignup: z.number().int().min(0).max(24).default(6) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const activity = await ctx.repos.marketing.customerActivity();
+      return computeCohortRetention(activity, input.maxMonthsSinceSignup);
     }),
 });

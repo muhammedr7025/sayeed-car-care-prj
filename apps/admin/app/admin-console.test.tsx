@@ -59,6 +59,10 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         return [];
       case "admin.subscriptionPlans":
         return [];
+      case "admin.campaigns":
+        return [];
+      case "admin.retentionCurve":
+        return [];
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
@@ -96,6 +100,8 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /staff accounts/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /upsell catalog/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /subscription plans/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^campaigns$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^retention$/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -281,5 +287,82 @@ describe("AdminConsole", () => {
         patch: { active: false },
       }),
     );
+  });
+
+  it("shows a live segment count as the segment builder changes (MKT-4)", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.campaignSegmentCount": ({ segmentFilter }: { segmentFilter: Record<string, unknown> }) =>
+        segmentFilter.vehicleSegment === "SUV" ? { count: 7 } : { count: 0 },
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /campaigns/i });
+
+    fireEvent.change(within(region).getByLabelText(/vehicle segment/i), { target: { value: "SUV" } });
+    expect(await within(region).findByText(/7.*matching/i)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "admin.campaignSegmentCount")).toBe(true);
+  });
+
+  it("creates a campaign from the built segment through admin.createCampaign", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.campaignSegmentCount": () => ({ count: 3 }),
+      "admin.createCampaign": () => ({
+        id: "camp_1",
+        name: "Win back SUVs",
+        segmentFilter: { vehicleSegment: "SUV" },
+        messageBody: "Come back!",
+        createdAt: "2026-08-28T00:00:00Z",
+      }),
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /campaigns/i });
+
+    fireEvent.change(within(region).getByLabelText(/vehicle segment/i), { target: { value: "SUV" } });
+    fireEvent.change(within(region).getByLabelText(/campaign name/i), { target: { value: "Win back SUVs" } });
+    fireEvent.change(within(region).getByLabelText(/message/i), { target: { value: "Come back!" } });
+    fireEvent.click(within(region).getByRole("button", { name: /^create campaign$/i }));
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.createCampaign")?.input).toMatchObject({
+        name: "Win back SUVs",
+        messageBody: "Come back!",
+        segmentFilter: { vehicleSegment: "SUV" },
+      }),
+    );
+  });
+
+  it("sends a campaign through admin.sendCampaign and shows the result", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.campaigns": () => [
+        { id: "camp_1", name: "Win back SUVs", segmentFilter: { vehicleSegment: "SUV" }, messageBody: "Come back!", createdAt: "2026-08-28T00:00:00Z" },
+      ],
+      "admin.sendCampaign": () => ({ matched: 3, sent: 3, skipped: 0 }),
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /campaigns/i });
+
+    fireEvent.click(await within(region).findByRole("button", { name: /^send$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.sendCampaign")?.input).toEqual({ campaignId: "camp_1" }),
+    );
+    expect(await within(region).findByText(/sent.*3/i)).toBeInTheDocument();
+  });
+
+  it("renders the retention curve", async () => {
+    const { responder } = baseResponder({
+      "admin.retentionCurve": () => [
+        {
+          cohortMonth: "2026-06",
+          cohortSize: 10,
+          curve: [
+            { monthsSinceSignup: 0, retainedPct: 100, cohortSize: 10 },
+            { monthsSinceSignup: 1, retainedPct: 60, cohortSize: 10 },
+          ],
+        },
+      ],
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /retention/i });
+    expect(await within(region).findByText(/2026-06/)).toBeInTheDocument();
+    expect(within(region).getByText(/60/)).toBeInTheDocument();
   });
 });
