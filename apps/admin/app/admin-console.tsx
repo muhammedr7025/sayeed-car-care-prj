@@ -34,6 +34,7 @@ export function AdminConsole() {
       <SubscriptionPlansSection />
       <CampaignsSection />
       <RetentionSection />
+      <NpsSection />
     </main>
   );
 }
@@ -967,6 +968,41 @@ function RetentionSection() {
             </tbody>
           </table>
         )
+      ) : null}
+    </section>
+  );
+}
+
+// --- NPS-3/4: net promoter score -------------------------------------------
+
+function NpsSection() {
+  const trpc = useTRPC();
+  const [zoneId, setZoneId] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const range = from && to ? { from: `${from}T00:00:00+05:30`, to: `${to}T00:00:00+05:30` } : null;
+  const nps = useQuery({
+    ...trpc.nps.score.queryOptions({ ...(zoneId.trim() ? { zoneId: zoneId.trim() } : {}), ...(range ?? { from: "", to: "" }) }),
+    enabled: range != null,
+  });
+
+  return (
+    <section aria-label="NPS">
+      <h2>NPS</h2>
+      <label htmlFor="nps-zone">Zone id (optional — blank for city-wide)</label>
+      <input id="nps-zone" value={zoneId} onChange={(e) => setZoneId(e.target.value)} />
+      <label htmlFor="nps-from">From</label>
+      <input id="nps-from" type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+      <label htmlFor="nps-to">To</label>
+      <input id="nps-to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+
+      {nps.isLoading ? <p role="status">Loading NPS…</p> : null}
+      {nps.error ? <p role="alert">{nps.error.message}</p> : null}
+      {nps.data ? (
+        <p>
+          NPS score: <strong>{nps.data.npsScore}</strong> ({nps.data.promoters} promoters, {nps.data.passives}{" "}
+          passives, {nps.data.detractors} detractors)
+        </p>
       ) : null}
     </section>
   );

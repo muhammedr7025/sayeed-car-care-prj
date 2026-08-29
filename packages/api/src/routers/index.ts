@@ -25,6 +25,7 @@ import { consumableRouter } from "./consumable";
 import { walletRouter } from "./wallet";
 import { referralRouter } from "./referral";
 import { subscriptionRouter } from "./subscription";
+import { npsRouter } from "./nps";
 
 export const appRouter = router({
   auth: authRouter,
@@ -53,6 +54,7 @@ export const appRouter = router({
   wallet: walletRouter,
   referral: referralRouter,
   subscription: subscriptionRouter,
+  nps: npsRouter,
 });
 
 export type AppRouter = typeof appRouter;

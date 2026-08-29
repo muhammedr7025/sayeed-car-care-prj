@@ -38,6 +38,7 @@ import {
   createPrismaSubscriptionRepo,
   createPrismaMarketingRepo,
   createPrismaCampaignRepo,
+  createPrismaNpsRepo,
 } from "@sayyed/db";
 import { createInMemoryRealtimeChannel } from "@sayyed/realtime";
 import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
@@ -107,6 +108,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     subscription: createPrismaSubscriptionRepo(prisma),
     marketing: createPrismaMarketingRepo(prisma),
     campaign: createPrismaCampaignRepo(prisma),
+    nps: createPrismaNpsRepo(prisma),
     processedEvents: createPrismaProcessedEventStore(prisma),
   };
   const payments: PaymentServices = {

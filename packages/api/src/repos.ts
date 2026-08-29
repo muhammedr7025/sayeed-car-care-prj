@@ -69,6 +69,8 @@ import type {
   CampaignRepo,
   Campaign,
   NewCampaign,
+  NpsRepo,
+  NpsResponse,
   TipRepo,
   Tip,
   ConsumableRepo,
@@ -143,6 +145,7 @@ export interface Repos {
   notification: NotificationRepo;
   marketing: MarketingRepo;
   campaign: CampaignRepo;
+  nps: NpsRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -1612,6 +1615,42 @@ export function createInMemoryCampaignRepo(
       if (sends.some((s) => s.campaignId === campaignId && s.customerId === customerId)) return false;
       sends.push({ campaignId, customerId });
       return true;
+    },
+  };
+}
+
+/** In-memory `NpsRepo` for tests and local dev (NPS-2). `bookingZones`
+ *  mirrors `ConsumableRepo`'s `jobZones` side-map convention — this repo
+ *  has no join to `Address.zoneId` of its own. */
+export function createInMemoryNpsRepo(
+  seed: NpsResponse[] = [],
+  bookingZones: Record<string, string> = {}
+): NpsRepo & { responses: NpsResponse[] } {
+  const responses = [...seed];
+  let counter = seed.length;
+  return {
+    responses,
+    async getByBooking(bookingId) {
+      return responses.find((r) => r.bookingId === bookingId) ?? null;
+    },
+    async create(input) {
+      counter += 1;
+      const response: NpsResponse = {
+        id: `nps_${counter}`,
+        bookingId: input.bookingId,
+        customerId: input.customerId,
+        score: input.score,
+        ...(input.comment ? { comment: input.comment } : {}),
+        createdAt: new Date().toISOString(),
+      };
+      responses.push(response);
+      return response;
+    },
+    async scoresInRange({ zoneId, fromIso, toIso }) {
+      return responses
+        .filter((r) => zoneId == null || bookingZones[r.bookingId] === zoneId)
+        .filter((r) => r.createdAt >= fromIso && r.createdAt < toIso)
+        .map((r) => ({ score: r.score }));
     },
   };
 }

@@ -7,6 +7,7 @@ import { AdditionalWorkCard } from "../../../components/tracking/AdditionalWorkC
 import { ReviewForm } from "../../../components/tracking/ReviewForm";
 import { TipPrompt } from "../../../components/tracking/TipPrompt";
 import { LiveTrackingMap } from "../../../components/tracking/LiveTrackingMap";
+import { NpsPrompt } from "../../../components/tracking/NpsPrompt";
 
 /** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
  *  additional-work requests every 15s so the screen stays live without a
@@ -30,6 +31,11 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
     enabled: completed,
   });
   const addTip = useMutation(trpc.tip.add.mutationOptions());
+  const npsQuery = useQuery({
+    ...trpc.nps.forBooking.queryOptions({ bookingId }),
+    enabled: completed,
+  });
+  const submitNps = useMutation(trpc.nps.submit.mutationOptions());
   // GPS-5 — only fetch a channel while the worker is actually EN_ROUTE; a
   // channel exists for every booking, but there's nothing to track outside
   // that window.
@@ -91,6 +97,15 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
           onSubmit={async (input) => {
             await submitReview.mutateAsync({ bookingId, ...input });
             await reviewQuery.refetch();
+          }}
+        />
+      ) : null}
+
+      {query.data.booking.status === "COMPLETED" && npsQuery.data === null ? (
+        <NpsPrompt
+          onSubmit={async (input) => {
+            await submitNps.mutateAsync({ bookingId, ...input });
+            await npsQuery.refetch();
           }}
         />
       ) : null}

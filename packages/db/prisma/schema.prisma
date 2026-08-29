@@ -442,6 +442,18 @@ model Review {
   @@index([workerId])
 }
 
+/** One customer's NPS response per booking (NPS-2) — a loyalty/referral
+ *  signal distinct from `Review`'s service-quality rating (PRD §11.7). */
+model NpsResponse {
+  id         String   @id @default(cuid())
+  bookingId  String   @unique
+  booking    Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  customerId String
+  score      Int
+  comment    String?
+  createdAt  DateTime @default(now())
+}
+
 // ---------------------------------------------------------------------------
 // Booking & job execution
 // ---------------------------------------------------------------------------
@@ -475,10 +487,11 @@ model Booking {
   subscriptionId     String?
   createdAt     DateTime           @default(now())
 
-  job      Job?
-  payments Payment[]
-  invoice  Invoice?
-  tip      Tip?
+  job         Job?
+  payments    Payment[]
+  invoice     Invoice?
+  tip         Tip?
+  npsResponse NpsResponse?
 
   @@index([customerId])
   @@index([status])

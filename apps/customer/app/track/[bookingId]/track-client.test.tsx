@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render, screen, fireEvent, waitFor, within } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
@@ -174,12 +174,36 @@ describe("TrackClient", () => {
     await waitFor(() => expect(responded).toBe(true));
   });
 
+  it("offers the NPS prompt once COMPLETED and hides it once answered (NPS-4)", async () => {
+    let answered = false;
+    renderTrack((path, input) => {
+      if (path === "booking.get") return { booking: { ...booking, status: "COMPLETED" }, jobStatus: "COMPLETED" };
+      if (path === "additionalWork.forBooking") return [];
+      if (path === "review.forBooking") return null;
+      if (path === "tip.forBooking") return { tip: null, presets: [380_00], maxPaise: 200_000 };
+      if (path === "nps.forBooking") return answered ? { id: "nps_1", bookingId: "bk_1", customerId: "u1", score: 9, createdAt: "2026-09-01T00:00:00Z" } : null;
+      if (path === "nps.submit") {
+        expect(input).toEqual({ bookingId: "bk_1", score: 9 });
+        answered = true;
+        return { id: "nps_1", bookingId: "bk_1", customerId: "u1", score: 9, createdAt: "2026-09-01T00:00:00Z" };
+      }
+      throw new Error(`unexpected path: ${path} ${JSON.stringify(input)}`);
+    });
+
+    const npsSection = (await screen.findByLabelText(/how likely are you to recommend/i)) as HTMLElement;
+    fireEvent.click(within(npsSection).getByRole("radio", { name: "9" }));
+    fireEvent.click(within(npsSection).getByRole("button", { name: /^submit$/i }));
+
+    await waitFor(() => expect(screen.queryByRole("radiogroup", { name: /score/i })).not.toBeInTheDocument());
+  });
+
   it("offers a tip once the booking is COMPLETED and records it (TIP-1)", async () => {
     let tipped = false;
     renderTrack((path, input) => {
       if (path === "booking.get") return { booking: { ...booking, status: "COMPLETED" }, jobStatus: "COMPLETED" };
       if (path === "additionalWork.forBooking") return [];
       if (path === "review.forBooking") return { id: "rev_1" };
+      if (path === "nps.forBooking") return { id: "nps_1", bookingId: "bk_1", customerId: "u1", score: 9, createdAt: "2026-09-01T00:00:00Z" };
       if (path === "tip.forBooking") {
         return tipped
           ? { tip: { id: "tip_1", bookingId: "bk_1", amountPaise: 380_00 }, presets: [380_00], maxPaise: 200_000 }

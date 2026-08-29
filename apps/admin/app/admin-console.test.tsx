@@ -63,6 +63,8 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         return [];
       case "admin.retentionCurve":
         return [];
+      case "nps.score":
+        return { promoters: 0, passives: 0, detractors: 0, npsScore: 0 };
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
@@ -102,6 +104,7 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /subscription plans/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^campaigns$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^retention$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /^nps$/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -192,8 +195,9 @@ describe("AdminConsole", () => {
       }),
     });
     renderConsole(responder);
-    fireEvent.change(screen.getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
-    fireEvent.change(screen.getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
+    const region = screen.getByRole("region", { name: /^revenue$/i });
+    fireEvent.change(within(region).getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
+    fireEvent.change(within(region).getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
     await waitFor(() => expect(calls.some((c) => c.path === "admin.revenue")).toBe(true));
     expect(await screen.findByText(/across 4 bookings/i)).toBeInTheDocument();
   });
@@ -389,5 +393,22 @@ describe("AdminConsole", () => {
     const region = await screen.findByRole("region", { name: /retention/i });
     expect(await within(region).findByText(/2026-06/)).toBeInTheDocument();
     expect(within(region).getByText(/60/)).toBeInTheDocument();
+  });
+
+  it("shows the NPS score once a date range is chosen", async () => {
+    const { responder, calls } = baseResponder({
+      "nps.score": ({ zoneId, from, to }: { zoneId?: string; from: string; to: string }) => {
+        expect(from).toBe("2026-08-01T00:00:00+05:30");
+        expect(to).toBe("2026-08-28T00:00:00+05:30");
+        expect(zoneId).toBeUndefined();
+        return { promoters: 5, passives: 2, detractors: 3, npsScore: 20 };
+      },
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /^nps$/i });
+    fireEvent.change(within(region).getByLabelText(/^from$/i), { target: { value: "2026-08-01" } });
+    fireEvent.change(within(region).getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
+    expect(await within(region).findByText(/20/)).toBeInTheDocument();
+    expect(calls.some((c) => c.path === "nps.score")).toBe(true);
   });
 });
