@@ -1001,6 +1001,9 @@ export interface RevenueBookingSeed {
   totalPaise: number;
   createdAtIso: string;
   status: BookingStatus;
+  /** For `dailyBookingCounts` (FCT-2) — optional so existing revenue-only
+   *  seeds need no changes. */
+  slotStartsAtIso?: string;
 }
 
 const REVENUE_STATUSES: readonly BookingStatus[] = [
@@ -1038,6 +1041,16 @@ export function createInMemoryAdminReportsRepo(seed: RevenueBookingSeed[] = []):
         byZone: bucket((r) => r.zoneId),
         byService: bucket((r) => r.serviceItemId),
       };
+    },
+    async dailyBookingCounts({ zoneId, fromDate, toDate }) {
+      const counts = new Map<string, number>();
+      for (const r of rows) {
+        if (r.zoneId !== zoneId || !r.slotStartsAtIso || !REVENUE_STATUSES.includes(r.status)) continue;
+        const date = r.slotStartsAtIso.slice(0, 10);
+        if (date < fromDate || date > toDate) continue;
+        counts.set(date, (counts.get(date) ?? 0) + 1);
+      }
+      return [...counts.entries()].map(([date, bookingCount]) => ({ date, bookingCount })).sort((a, b) => a.date.localeCompare(b.date));
     },
   };
 }

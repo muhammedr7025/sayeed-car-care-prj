@@ -278,6 +278,59 @@ describe("admin.revenue (ADM-5)", () => {
   });
 });
 
+describe("admin.demandForecast (FCT-2)", () => {
+  it("wires the zone's booking history into forecastDemand", async () => {
+    const { createInMemoryAdminReportsRepo } = await import("../repos");
+    const reports = createInMemoryAdminReportsRepo(
+      Array.from({ length: 7 }, (_, i) => ({
+        zoneId: "z1",
+        serviceItemId: "wash",
+        totalPaise: 100_00,
+        createdAtIso: "2026-08-01T00:00:00Z",
+        status: "COMPLETED" as const,
+        slotStartsAtIso: `2026-08-${String(15 + i).padStart(2, "0")}T09:00:00Z`,
+      }))
+    );
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ adminReports: reports }),
+        now: () => Date.parse("2026-08-22T00:00:00Z"),
+      })
+    );
+
+    const forecast = await api.admin.demandForecast({ zoneId: "z1", horizonDays: 2 });
+    expect(forecast).toEqual([
+      { date: "2026-08-23", forecastCount: 1 },
+      { date: "2026-08-24", forecastCount: 1 },
+    ]);
+  });
+
+  it("returns an all-zero forecast for a zone with no booking history", async () => {
+    const { createInMemoryAdminReportsRepo } = await import("../repos");
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ adminReports: createInMemoryAdminReportsRepo([]) }),
+        now: () => Date.parse("2026-08-22T00:00:00Z"),
+      })
+    );
+
+    const forecast = await api.admin.demandForecast({ zoneId: "z_new", horizonDays: 3 });
+    expect(forecast.every((p) => p.forecastCount === 0)).toBe(true);
+    expect(forecast).toHaveLength(3);
+  });
+
+  it("is FORBIDDEN for a manager token", async () => {
+    const api = createCaller(
+      makeTestContext({ principal: { userId: "u_mgr", role: "manager", zoneIds: [] }, repos: makeTestRepos() })
+    );
+    await expect(api.admin.demandForecast({ zoneId: "z1", horizonDays: 3 })).rejects.toMatchObject({
+      code: "FORBIDDEN",
+    });
+  });
+});
+
 describe("ADM-6: staff RBAC", () => {
   async function staffCaller(role: "admin" | "super_admin" | "manager" | "customer" = "super_admin") {
     const { createInMemoryUserRepo, createInMemoryAuditRepo } = await import("../repos");

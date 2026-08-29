@@ -35,6 +35,7 @@ export function AdminConsole() {
       <CampaignsSection />
       <RetentionSection />
       <NpsSection />
+      <DemandForecastSection />
     </main>
   );
 }
@@ -1003,6 +1004,50 @@ function NpsSection() {
           NPS score: <strong>{nps.data.npsScore}</strong> ({nps.data.promoters} promoters, {nps.data.passives}{" "}
           passives, {nps.data.detractors} detractors)
         </p>
+      ) : null}
+    </section>
+  );
+}
+
+// --- FCT-2/3: demand forecast -----------------------------------------------
+
+function DemandForecastSection() {
+  const trpc = useTRPC();
+  const [zoneId, setZoneId] = useState("");
+  const forecast = useQuery({
+    ...trpc.admin.demandForecast.queryOptions({ zoneId: zoneId.trim() }),
+    enabled: zoneId.trim() !== "",
+  });
+
+  return (
+    <section aria-label="Demand forecast">
+      <h2>Demand forecast</h2>
+      <label htmlFor="forecast-zone">Zone id</label>
+      <input id="forecast-zone" value={zoneId} onChange={(e) => setZoneId(e.target.value)} />
+
+      {forecast.isLoading ? <p role="status">Loading forecast…</p> : null}
+      {forecast.error ? <p role="alert">{forecast.error.message}</p> : null}
+      {forecast.data ? (
+        forecast.data.length === 0 ? (
+          <p>No forecast available for this zone yet.</p>
+        ) : (
+          <table>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Forecast bookings</th>
+              </tr>
+            </thead>
+            <tbody>
+              {forecast.data.map((point) => (
+                <tr key={point.date}>
+                  <td>{point.date}</td>
+                  <td>{point.forecastCount}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )
       ) : null}
     </section>
   );

@@ -34,5 +34,24 @@ export function createPrismaAdminReportsRepo(prisma: PrismaClient): AdminReports
         byService: roll((b) => b.serviceItemId),
       };
     },
+    async dailyBookingCounts({ zoneId, fromDate, toDate }) {
+      const bookings = await prisma.booking.findMany({
+        where: {
+          status: { in: [...REVENUE_STATUSES] },
+          address: { zoneId },
+          slotStartsAt: { gte: new Date(`${fromDate}T00:00:00Z`), lt: new Date(`${toDate}T23:59:59.999Z`) },
+        },
+        select: { slotStartsAt: true },
+      });
+
+      const counts = new Map<string, number>();
+      for (const b of bookings) {
+        const date = b.slotStartsAt.toISOString().slice(0, 10);
+        counts.set(date, (counts.get(date) ?? 0) + 1);
+      }
+      return [...counts.entries()]
+        .map(([date, bookingCount]) => ({ date, bookingCount }))
+        .sort((a, b) => a.date.localeCompare(b.date));
+    },
   };
 }

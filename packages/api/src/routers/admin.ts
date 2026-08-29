@@ -15,6 +15,8 @@ import { router, adminProcedure, superAdminProcedure } from "../trpc";
 import { assertRepos, type Repos } from "../repos";
 import { resolveSegment, type SegmentFilter } from "../segment-builder";
 import { computeCohortRetention } from "../cohort-retention";
+import { forecastDemand, addDays } from "@sayyed/forecasting-engine";
+import { resolveSchedulingConfig } from "../scheduling-config";
 
 /** ADM-6 — staff roles a `super_admin` may provision or move an account
  *  into. `customer` is deliberately excluded: that path is self-service only
@@ -41,6 +43,11 @@ const SegmentFilterSchema = z.object({
   subscriptionStatus: z.enum(["ACTIVE", "PAUSED", "CANCELLED", "NONE"]).optional(),
   churnRiskDays: z.number().int().positive().optional(),
 });
+
+/** UTC ms → the zone's local calendar date as YYYY-MM-DD (mirrors `manager.ts`'s `localDate`). */
+function localDate(nowMs: number, offsetMinutes: number): string {
+  return new Date(nowMs + offsetMinutes * 60_000).toISOString().slice(0, 10);
+}
 
 const NewServiceSchema = ServiceCatalogItemSchema.omit({ id: true, createdAt: true });
 const ServicePatchSchema = NewServiceSchema.partial();
@@ -452,5 +459,37 @@ export const adminRouter = router({
       assertRepos(ctx);
       const activity = await ctx.repos.marketing.customerActivity();
       return computeCohortRetention(activity, input.maxMonthsSinceSignup);
+    }),
+
+  /**
+   * Demand forecast for a zone's capacity planning (FCT-2, PRD §15). "Today"
+   * is resolved from the zone's own scheduling config (CITY-1/2), not the
+   * platform default — a zone in a different timezone forecasts from its
+   * own local date. Fetches a generous 30-day trailing history regardless
+   * of `windowDays`; `forecastDemand` (FCT-1) does its own windowing over
+   * whatever subset actually falls in range, so overfetching here is safe.
+   */
+  demandForecast: adminProcedure
+    .input(
+      z.object({
+        zoneId: z.string().min(1),
+        horizonDays: z.number().int().positive().max(90).default(14),
+        windowDays: z.number().int().positive().max(90).optional(),
+      })
+    )
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const schedulingConfig = resolveSchedulingConfig(await ctx.repos.scheduling.zoneSchedulingConfig(input.zoneId));
+      const fromDate = localDate(ctx.now(), schedulingConfig.utcOffsetMinutes);
+      const history = await ctx.repos.adminReports.dailyBookingCounts({
+        zoneId: input.zoneId,
+        fromDate: addDays(fromDate, -30),
+        toDate: fromDate,
+      });
+      return forecastDemand(history, {
+        fromDate,
+        horizonDays: input.horizonDays,
+        ...(input.windowDays != null ? { windowDays: input.windowDays } : {}),
+      });
     }),
 });

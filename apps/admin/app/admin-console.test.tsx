@@ -65,6 +65,8 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         return [];
       case "nps.score":
         return { promoters: 0, passives: 0, detractors: 0, npsScore: 0 };
+      case "admin.demandForecast":
+        return [];
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
@@ -105,6 +107,7 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /^campaigns$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^retention$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^nps$/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /demand forecast/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -410,5 +413,22 @@ describe("AdminConsole", () => {
     fireEvent.change(within(region).getByLabelText(/^to$/i), { target: { value: "2026-08-28" } });
     expect(await within(region).findByText(/20/)).toBeInTheDocument();
     expect(calls.some((c) => c.path === "nps.score")).toBe(true);
+  });
+
+  it("shows a zone's forecast and re-fetches when the zone id changes", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.demandForecast": ({ zoneId }: { zoneId: string }) => [
+        { date: "2026-08-23", forecastCount: zoneId === "z1" ? 4 : 9 },
+      ],
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /demand forecast/i });
+
+    fireEvent.change(within(region).getByLabelText(/zone id/i), { target: { value: "z1" } });
+    expect(await within(region).findByText(/4/)).toBeInTheDocument();
+
+    fireEvent.change(within(region).getByLabelText(/zone id/i), { target: { value: "z2" } });
+    expect(await within(region).findByText(/9/)).toBeInTheDocument();
+    expect(calls.filter((c) => c.path === "admin.demandForecast")).toHaveLength(2);
   });
 });

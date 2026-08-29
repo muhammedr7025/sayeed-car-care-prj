@@ -348,6 +348,9 @@ importers:
       '@sayyed/dispatch-engine':
         specifier: workspace:*
         version: link:../dispatch-engine
+      '@sayyed/forecasting-engine':
+        specifier: workspace:*
+        version: link:../forecasting-engine
       '@sayyed/geo':
         specifier: workspace:*
         version: link:../geo
@@ -446,6 +449,12 @@ importers:
       '@sayyed/types':
         specifier: workspace:*
         version: link:../types
+
+  packages/forecasting-engine:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.2
+        version: 22.20.1
 
   packages/geo:
     dependencies:

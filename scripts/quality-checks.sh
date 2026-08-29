@@ -33,7 +33,8 @@ check "no card-number-shaped literals" \
 check "pure engines: no module-level let/var" \
   grep -REn --include='*.ts' '^(export )?(let|var) ' \
   packages/pricing-engine/src packages/slot-availability/src \
-  packages/dispatch-engine/src packages/booking-engine/src packages/geo/src
+  packages/dispatch-engine/src packages/booking-engine/src packages/geo/src \
+  packages/forecasting-engine/src
 
 # NFR-4 — every PII column in schema.prisma is registered with a disposition.
 check "PII-at-rest: schema columns registered" \
