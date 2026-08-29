@@ -1,6 +1,7 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, act } from "@testing-library/react";
 import { LiveTrackingMap } from "./LiveTrackingMap";
+import { expectNoA11yViolations } from "../../test/axe";
 
 const DESTINATION = { lat: 12.9716, lng: 77.5946 };
 
@@ -108,5 +109,17 @@ describe("LiveTrackingMap", () => {
       />
     );
     expect(screen.queryByRole("status")).not.toBeInTheDocument();
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = render(
+      <LiveTrackingMap
+        channel="booking:bk_1"
+        destinationGeo={DESTINATION}
+        initialPosition={{ lat: 12.98, lng: 77.6 }}
+        initialPositionAt="2026-08-27T04:00:00Z"
+      />
+    );
+    await expectNoA11yViolations(container);
   });
 });

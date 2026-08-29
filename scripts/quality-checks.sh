@@ -40,4 +40,8 @@ check "pure engines: no module-level let/var" \
 check "PII-at-rest: schema columns registered" \
   node scripts/pii-registry-check.mjs
 
+# NFR3-1 — lighthouserc.json's URL list must cover every Customer Portal route.
+check "lighthouserc.json covers every customer-portal route" \
+  node scripts/check-lighthouse-routes.mjs
+
 exit $fail

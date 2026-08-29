@@ -5,6 +5,7 @@ import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
 import { Providers } from "../lib/providers";
 import { AdminConsole } from "./admin-console";
+import { expectNoA11yViolations } from "../test/axe";
 
 function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
   return () =>
@@ -496,5 +497,14 @@ describe("AdminConsole", () => {
     );
     expect(calls.some((c) => c.path === "claim.compensate")).toBe(false);
     expect(await within(region).findByText(/nothing awaiting a decision/i)).toBeInTheDocument();
+  });
+
+  it("has no accessibility violations across every section", async () => {
+    const { responder } = baseResponder();
+    const { container } = renderConsole(responder);
+    expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
+    await screen.findByRole("region", { name: /demand forecast/i });
+    await screen.findByRole("region", { name: /damage claims/i });
+    await expectNoA11yViolations(container);
   });
 });

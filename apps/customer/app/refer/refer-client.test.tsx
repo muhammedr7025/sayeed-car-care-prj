@@ -5,6 +5,7 @@ import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
 import { Providers } from "../../lib/providers";
 import { ReferClient } from "./refer-client";
+import { expectNoA11yViolations } from "../../test/axe";
 
 /** Terminating link that resolves each procedure via `responder`, no network. */
 function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
@@ -88,5 +89,15 @@ describe("ReferClient", () => {
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderRefer((path) => {
+      if (path === "referral.myCode") return { code: "SCC-ABCD1234" };
+      if (path === "referral.myRedemptions") return [];
+      throw new Error(`unexpected path: ${path}`);
+    });
+    await screen.findByText("SCC-ABCD1234");
+    await expectNoA11yViolations(container);
   });
 });

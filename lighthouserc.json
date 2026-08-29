@@ -1,5 +1,5 @@
 {
-  "$comment": "NFR-2 — Customer Portal booking-flow perf budget. Run against a preview deploy: pnpm perf:lh --collect.url=<preview-url>/book. CI: .github/workflows/perf.yml.",
+  "$comment": "NFR-2/NFR3-1 — Customer Portal perf budget, covering every top-level route (checked by scripts/check-lighthouse-routes.mjs). Run against a preview deploy: pnpm perf:lh --collect.url=<preview-url>/book. CI: .github/workflows/perf.yml. /track/lhci-placeholder-booking is a dynamic route represented by a placeholder id — still infra-blocked on an actual run (needs a built portal + Postgres + staging + a seeded booking), same gap as NFR-2.",
   "ci": {
     "collect": {
       "startServerCommand": "pnpm --filter @sayyed/customer-portal start",
@@ -7,7 +7,14 @@
       "url": [
         "http://localhost:3000/",
         "http://localhost:3000/services",
-        "http://localhost:3000/book"
+        "http://localhost:3000/book",
+        "http://localhost:3000/sign-in",
+        "http://localhost:3000/address",
+        "http://localhost:3000/garage",
+        "http://localhost:3000/profile",
+        "http://localhost:3000/subscription",
+        "http://localhost:3000/refer",
+        "http://localhost:3000/track/lhci-placeholder-booking"
       ],
       "numberOfRuns": 3,
       "settings": {

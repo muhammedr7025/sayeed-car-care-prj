@@ -7,6 +7,7 @@ import type { AppRouter } from "@sayyed/api";
 import { QueryClientProvider, QueryClient } from "@tanstack/react-query";
 import { TRPCProvider } from "../../lib/trpc";
 import { ConsumablesClient } from "./consumables-client";
+import { expectNoA11yViolations } from "../../test/axe";
 
 function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
   return () =>
@@ -158,5 +159,16 @@ describe("ConsumablesClient", () => {
       expect(await screen.findByText(/u_heavy/)).toBeInTheDocument();
       expect(screen.getByText(/flagged/i)).toBeInTheDocument();
     });
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderConsumables((path) => {
+      if (path === "consumable.zoneUsage") return [];
+      if (path === "consumable.hubLevels") return [];
+      if (path === "dispatch.zoneRoster") return [];
+      throw new Error(`unexpected path: ${path}`);
+    });
+    await screen.findByLabelText(/^from$/i);
+    await expectNoA11yViolations(container);
   });
 });

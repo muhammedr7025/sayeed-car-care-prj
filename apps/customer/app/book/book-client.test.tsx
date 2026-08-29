@@ -7,6 +7,7 @@ import type { Vehicle, Address } from "@sayyed/types";
 import { Providers } from "../../lib/providers";
 import { BookClient } from "./book-client";
 import { razorpayCheckoutLauncher } from "../../lib/razorpay-checkout";
+import { expectNoA11yViolations } from "../../test/axe";
 
 vi.mock("../../lib/razorpay-checkout", () => ({ razorpayCheckoutLauncher: { open: vi.fn() } }));
 
@@ -345,5 +346,11 @@ describe("BookClient", () => {
     fireEvent.click(screen.getByRole("checkbox", { name: /use a subscription credit/i }));
 
     await waitFor(() => expect((lastDraftInput as { useSubscriptionCredit?: boolean }).useSubscriptionCredit).toBe(true));
+  });
+
+  it("has no accessibility violations once the vehicle/address pickers are shown", async () => {
+    const { container } = renderBook(baseResponder());
+    await screen.findByLabelText(/vehicle/i);
+    await expectNoA11yViolations(container);
   });
 });

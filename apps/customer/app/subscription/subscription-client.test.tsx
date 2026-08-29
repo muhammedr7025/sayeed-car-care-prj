@@ -5,6 +5,7 @@ import { observable } from "@trpc/server/observable";
 import type { AppRouter } from "@sayyed/api";
 import { Providers } from "../../lib/providers";
 import { SubscriptionClient } from "./subscription-client";
+import { expectNoA11yViolations } from "../../test/axe";
 
 function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
   return () =>
@@ -154,5 +155,15 @@ describe("SubscriptionClient", () => {
 
     fireEvent.click(await screen.findByRole("button", { name: /^subscribe$/i }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/not configured/i);
+  });
+
+  it("has no accessibility violations", async () => {
+    const { container } = renderSubscription((path) => {
+      if (path === "subscription.plans") return [plan];
+      if (path === "subscription.mine") return activeSub;
+      throw new Error(`unexpected path: ${path}`);
+    });
+    await screen.findByText(/monthly shine/i);
+    await expectNoA11yViolations(container);
   });
 });
