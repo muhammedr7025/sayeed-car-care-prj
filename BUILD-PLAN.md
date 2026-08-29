@@ -10,6 +10,16 @@ the reconciliations made along the way.
 > before the PRD and assumed a Flutter track + a role-gated 2-app setup. It is
 > superseded and kept as a stub.
 
+**Overall status: Phases 0–3 are all complete.** This file's row-by-row
+table below is a historical record from Phase 0/1 and is not kept current
+past that point — [`PHASE-1-BACKLOG.md`](./PHASE-1-BACKLOG.md) (56/63 ✅,
+remainder genuinely blocked on external infra/credentials),
+[`PHASE-2-BACKLOG.md`](./PHASE-2-BACKLOG.md) (every deliverable ✅), and
+[`PHASE-3-BACKLOG.md`](./PHASE-3-BACKLOG.md) (every deliverable ✅,
+including [`NATIVE-APP-ROI-EVALUATION.md`](./NATIVE-APP-ROI-EVALUATION.md))
+are the current sources of truth for what shipped in each phase. There is
+no Phase 4 defined in the build prompt or PRD.
+
 ---
 
 ## Repo ↔ build-prompt map
@@ -70,19 +80,29 @@ the reconciliations made along the way.
 
 ## Current package layout
 
+This list was accurate through Phase 0/1; Phases 2–3 added five more
+packages (`payments`, `notifications`, `invoicing`, `realtime`,
+`forecasting-engine`), included below for completeness — see the phase
+backlogs for what each one owns in detail.
+
 ```
 packages/
-  ui/                 design tokens (JSON → CSS vars + Tailwind preset) + primitives
-  types/              domain enums + Zod schemas for 17 PRD §18 entities
-  db/                 Prisma schema mirroring the Zod entities + client singleton
-  api/                tRPC appRouter (health, pricing, job) + Context + caller factory
-  auth/               RBAC: 5 roles, manager zone-scoping, staff = admin-provisioned
-  api-client/         typed client; /worker entry runs assertNoRawCustomerPhone  (NN #5)
-  pricing-engine/     base × segment × add-ons × surcharge − discounts           (NN #3)
-  slot-availability/  zone capacity, lead time, double-booking, peak-slot flag
-  dispatch-engine/    nearest + skill + capacity match, Manager override wins
-  booking-engine/     booking lifecycle machine + job execution machine (before-photo gate, NN #2)
-  geo/                point-in-polygon, resolveZone, haversine (serviceability + geofenced arrival)
+  ui/                  design tokens (JSON → CSS vars + Tailwind preset) + primitives
+  types/               domain enums + Zod schemas for the PRD §18 entities
+  db/                  Prisma schema mirroring the Zod entities + client singleton
+  api/                 tRPC appRouter (every portal's procedures) + Context + caller factory
+  auth/                RBAC: 5 roles, manager zone-scoping, staff = admin-provisioned
+  api-client/          typed client; /worker entry runs assertNoRawCustomerPhone  (NN #5)
+  pricing-engine/      base × segment × add-ons × surcharge − discounts           (NN #3)
+  slot-availability/   zone capacity, lead time, double-booking, peak-slot flag
+  dispatch-engine/     nearest + skill + capacity match, Manager override wins
+  booking-engine/      booking lifecycle machine + job execution machine (before-photo gate, NN #2)
+  geo/                 point-in-polygon, resolveZone, haversine (serviceability + geofenced arrival)
+  payments/            Razorpay order/webhook idempotency (Phase 1)
+  notifications/       WhatsApp/SMS/push/email dispatch + reminder/win-back scheduling (Phase 1/2)
+  invoicing/           GST line-item calculation + invoice numbering (Phase 1)
+  realtime/            pub/sub channel abstraction for live job/GPS tracking (Phase 2)
+  forecasting-engine/  trailing-window demand forecast for zone capacity planning (Phase 3, FCT-1)
 ```
 
 ## Verify
