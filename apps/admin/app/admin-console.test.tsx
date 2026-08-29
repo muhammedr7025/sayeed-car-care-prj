@@ -67,6 +67,8 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         return { promoters: 0, passives: 0, detractors: 0, npsScore: 0 };
       case "admin.demandForecast":
         return [];
+      case "claim.adminQueue":
+        return [];
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
@@ -108,6 +110,7 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /^retention$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /^nps$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /demand forecast/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /damage claims/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -430,5 +433,68 @@ describe("AdminConsole", () => {
     fireEvent.change(within(region).getByLabelText(/zone id/i), { target: { value: "z2" } });
     expect(await within(region).findByText(/9/)).toBeInTheDocument();
     expect(calls.filter((c) => c.path === "admin.demandForecast")).toHaveLength(2);
+  });
+
+  it("approves a claim with a compensation amount through resolve + compensate", async () => {
+    const claim = {
+      id: "claim_1",
+      bookingId: "bk_1",
+      description: "Scratch on the rear bumper",
+      status: "UNDER_REVIEW",
+      managerRecommendsApprove: true,
+    };
+    let approved = false;
+    const { responder, calls } = baseResponder({
+      "claim.adminQueue": () => (approved ? [] : [claim]),
+      "claim.resolve": () => {
+        approved = true;
+        return { ...claim, status: "APPROVED", compensationPaise: 50_000 };
+      },
+      "claim.compensate": () => ({ ...claim, status: "COMPENSATED" }),
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /damage claims/i });
+    expect(await within(region).findByText(/Scratch on the rear bumper/)).toBeInTheDocument();
+    expect(within(region).getByText(/manager recommends approve/i)).toBeInTheDocument();
+
+    fireEvent.change(within(region).getByLabelText(/compensation/i), { target: { value: "500" } });
+    fireEvent.click(within(region).getByRole("button", { name: /approve & pay/i }));
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "claim.resolve")?.input).toEqual({
+        claimId: "claim_1",
+        approve: true,
+        compensationPaise: 50_000,
+      }),
+    );
+    expect(calls.some((c) => c.path === "claim.compensate")).toBe(true);
+    expect(await within(region).findByText(/nothing awaiting a decision/i)).toBeInTheDocument();
+  });
+
+  it("rejects a claim through claim.resolve", async () => {
+    const claim = {
+      id: "claim_1",
+      bookingId: "bk_1",
+      description: "Scratch on the rear bumper",
+      status: "UNDER_REVIEW",
+      managerRecommendsApprove: false,
+    };
+    let rejected = false;
+    const { responder, calls } = baseResponder({
+      "claim.adminQueue": () => (rejected ? [] : [claim]),
+      "claim.resolve": () => {
+        rejected = true;
+        return { ...claim, status: "REJECTED", compensationPaise: null };
+      },
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /damage claims/i });
+    fireEvent.click(await within(region).findByRole("button", { name: /^reject$/i }));
+
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "claim.resolve")?.input).toEqual({ claimId: "claim_1", approve: false }),
+    );
+    expect(calls.some((c) => c.path === "claim.compensate")).toBe(false);
+    expect(await within(region).findByText(/nothing awaiting a decision/i)).toBeInTheDocument();
   });
 });

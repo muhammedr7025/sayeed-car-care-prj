@@ -231,11 +231,23 @@ describe("claim.compensate", () => {
   });
 });
 
-describe("claim.mine / claim.managerQueue / claim.adminQueue", () => {
+describe("claim.mine / claim.forBooking / claim.managerQueue / claim.adminQueue", () => {
   it("claim.mine returns only the caller's own claims", async () => {
     const { customer } = setup();
     await customer.claim.raise({ bookingId: "bk_1", description: "x" });
     expect(await customer.claim.mine()).toHaveLength(1);
+  });
+
+  it("claim.forBooking returns null until a claim exists, then the active claim", async () => {
+    const { customer } = setup();
+    expect(await customer.claim.forBooking({ bookingId: "bk_1" })).toBeNull();
+    const c = await customer.claim.raise({ bookingId: "bk_1", description: "x" });
+    expect(await customer.claim.forBooking({ bookingId: "bk_1" })).toMatchObject({ id: c.id, status: "OPEN" });
+  });
+
+  it("claim.forBooking is NOT_FOUND for another customer's booking", async () => {
+    const { customer } = setup({ booking: draft({ customerId: "someone_else" }) });
+    await expect(customer.claim.forBooking({ bookingId: "bk_1" })).rejects.toMatchObject({ code: "NOT_FOUND" });
   });
 
   it("claim.managerQueue is zone-scoped", async () => {

@@ -8,6 +8,7 @@ import { ReviewForm } from "../../../components/tracking/ReviewForm";
 import { TipPrompt } from "../../../components/tracking/TipPrompt";
 import { LiveTrackingMap } from "../../../components/tracking/LiveTrackingMap";
 import { NpsPrompt } from "../../../components/tracking/NpsPrompt";
+import { ClaimPrompt } from "../../../components/tracking/ClaimPrompt";
 
 /** Connected booking tracker (TRK-1/AWR-2) — polls `booking.get` and any
  *  additional-work requests every 15s so the screen stays live without a
@@ -36,6 +37,11 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
     enabled: completed,
   });
   const submitNps = useMutation(trpc.nps.submit.mutationOptions());
+  const claimQuery = useQuery({
+    ...trpc.claim.forBooking.queryOptions({ bookingId }),
+    enabled: completed,
+  });
+  const raiseClaim = useMutation(trpc.claim.raise.mutationOptions());
   // GPS-5 — only fetch a channel while the worker is actually EN_ROUTE; a
   // channel exists for every booking, but there's nothing to track outside
   // that window.
@@ -106,6 +112,16 @@ export function TrackClient({ bookingId }: { bookingId: string }) {
           onSubmit={async (input) => {
             await submitNps.mutateAsync({ bookingId, ...input });
             await npsQuery.refetch();
+          }}
+        />
+      ) : null}
+
+      {query.data.booking.status === "COMPLETED" && claimQuery.data !== undefined ? (
+        <ClaimPrompt
+          claim={claimQuery.data}
+          onSubmit={async (input) => {
+            await raiseClaim.mutateAsync({ bookingId, ...input });
+            await claimQuery.refetch();
           }}
         />
       ) : null}

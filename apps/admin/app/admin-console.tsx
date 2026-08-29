@@ -36,6 +36,7 @@ export function AdminConsole() {
       <RetentionSection />
       <NpsSection />
       <DemandForecastSection />
+      <ClaimsSection />
     </main>
   );
 }
@@ -1050,5 +1051,110 @@ function DemandForecastSection() {
         )
       ) : null}
     </section>
+  );
+}
+
+// --- CLAIM-8: damage-claim resolution queue ---
+
+function ClaimsSection() {
+  const trpc = useTRPC();
+  const queue = useQuery(trpc.claim.adminQueue.queryOptions());
+  const resolve = useMutation(trpc.claim.resolve.mutationOptions());
+  const compensate = useMutation(trpc.claim.compensate.mutationOptions());
+
+  return (
+    <section aria-label="Damage claims">
+      <h2>Damage claims</h2>
+      {queue.isLoading ? <p role="status">Loading claims…</p> : null}
+      {queue.error ? <p role="alert">{queue.error.message}</p> : null}
+      {queue.data && queue.data.length === 0 ? <p>Nothing awaiting a decision.</p> : null}
+      {queue.data
+        ? queue.data.map((claim) => (
+            <ClaimRow
+              key={claim.id}
+              claim={claim}
+              onApprove={async (compensationPaise) => {
+                await resolve.mutateAsync({ claimId: claim.id, approve: true, compensationPaise });
+                await compensate.mutateAsync({ claimId: claim.id });
+                await queue.refetch();
+              }}
+              onReject={async () => {
+                await resolve.mutateAsync({ claimId: claim.id, approve: false });
+                await queue.refetch();
+              }}
+            />
+          ))
+        : null}
+    </section>
+  );
+}
+
+function ClaimRow({
+  claim,
+  onApprove,
+  onReject,
+}: {
+  claim: { id: string; bookingId: string; description: string; managerRecommendsApprove: boolean | null };
+  onApprove: (compensationPaise: number) => Promise<void>;
+  onReject: () => Promise<void>;
+}) {
+  const [amount, setAmount] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const paise = Math.round(Number(amount) * 100);
+
+  async function approve() {
+    if (!amount.trim() || !Number.isFinite(paise) || paise <= 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await onApprove(paise);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not approve this claim.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    setBusy(true);
+    setError(null);
+    try {
+      await onReject();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not reject this claim.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article>
+      <p>
+        <strong>Claim {claim.id}</strong> · booking {claim.bookingId}
+        {claim.managerRecommendsApprove != null
+          ? ` · manager recommends ${claim.managerRecommendsApprove ? "approve" : "reject"}`
+          : ""}
+      </p>
+      <p>{claim.description}</p>
+
+      <label htmlFor={`claim-amount-${claim.id}`}>Compensation (₹)</label>
+      <input
+        id={`claim-amount-${claim.id}`}
+        type="number"
+        min="0"
+        value={amount}
+        onChange={(e) => setAmount(e.target.value)}
+      />
+
+      {error ? <p role="alert">{error}</p> : null}
+
+      <Button type="button" disabled={busy || !amount.trim()} onClick={() => void approve()}>
+        Approve &amp; pay
+      </Button>
+      <Button type="button" disabled={busy} onClick={() => void reject()}>
+        Reject
+      </Button>
+    </article>
   );
 }

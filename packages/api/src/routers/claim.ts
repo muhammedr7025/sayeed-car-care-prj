@@ -73,6 +73,18 @@ export const claimRouter = router({
     return ctx.repos.claim.listForCustomer(ctx.principal.userId);
   }),
 
+  /** The active (OPEN/UNDER_REVIEW) claim on one owned booking, or `null` —
+   *  mirrors `nps.forBooking`'s shape, used by the tracking page to decide
+   *  whether to show the "report an issue" form or an existing claim's status. */
+  forBooking: protectedProcedure
+    .input(z.object({ bookingId: z.string().min(1) }))
+    .query(async ({ ctx, input }) => {
+      assertRepos(ctx);
+      const booking = await ctx.repos.booking.getOwned(input.bookingId, ctx.principal.userId);
+      if (!booking) throw new TRPCError({ code: "NOT_FOUND", message: "unknown booking" });
+      return ctx.repos.claim.getActiveForBooking(booking.id);
+    }),
+
   /**
    * Manager's zone-scoped claims queue (CLAIM-3) — every OPEN or
    * UNDER_REVIEW claim in a zone the manager owns.
