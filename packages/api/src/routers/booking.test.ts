@@ -61,6 +61,7 @@ function caller(
     priceRules?: PriceRule[];
     wallet?: ReturnType<typeof createInMemoryWalletRepo>;
     subscription?: ReturnType<typeof createInMemorySubscriptionRepo>;
+    scheduling?: InMemorySchedulingSeed;
   } = {},
 ) {
   const vehicle = over.vehicle ?? suv;
@@ -79,6 +80,7 @@ function caller(
         priceRule: createInMemoryPriceRuleRepo(over.priceRules ?? []),
         ...(over.wallet ? { wallet: over.wallet } : {}),
         ...(over.subscription ? { subscription: over.subscription } : {}),
+        ...(over.scheduling ? { scheduling: createInMemorySchedulingRepo(over.scheduling) } : {}),
       }),
     })
   );
@@ -205,6 +207,52 @@ describe("booking.createDraft", () => {
       slotStartsAt: "2026-09-05T09:00:00+05:30",
     });
     expect(outOfWindow.breakdown.surcharges).toEqual([]);
+  });
+
+  it("applies a DEMAND_SURGE surcharge when the zone's DEMAND_SURGE_TOGGLE is active and utilization is high (PRICE-2)", async () => {
+    const priceRules: PriceRule[] = [{ kind: "DEMAND_SURGE_TOGGLE", id: "pr_surge", zoneId: "z1", active: true }];
+    const { breakdown } = await caller({
+      priceRules,
+      scheduling: {
+        activeZoneIds: ["z1"],
+        capacityByZone: { z1: 2 },
+        assignments: [
+          { zoneId: "z1", startsAt: "2026-09-01T08:00:00+05:30", endsAt: "2026-09-01T11:00:00+05:30" },
+          { zoneId: "z1", startsAt: "2026-09-01T10:00:00+05:30", endsAt: "2026-09-01T13:00:00+05:30" },
+        ],
+      },
+    }).booking.createDraft(validInput); // slot 09:00-12:00, both existing assignments overlap it → 2/2 = 100% utilization
+
+    expect(breakdown.surcharges).toEqual(
+      expect.arrayContaining([expect.objectContaining({ code: "DEMAND_SURGE", amountPaise: 95_000 })]),
+    );
+  });
+
+  it("never applies a DEMAND_SURGE surcharge when the zone's toggle is off, regardless of utilization", async () => {
+    const priceRules: PriceRule[] = [{ kind: "DEMAND_SURGE_TOGGLE", id: "pr_surge", zoneId: "z1", active: false }];
+    const { breakdown } = await caller({
+      priceRules,
+      scheduling: {
+        activeZoneIds: ["z1"],
+        capacityByZone: { z1: 2 },
+        assignments: [
+          { zoneId: "z1", startsAt: "2026-09-01T08:00:00+05:30", endsAt: "2026-09-01T11:00:00+05:30" },
+          { zoneId: "z1", startsAt: "2026-09-01T10:00:00+05:30", endsAt: "2026-09-01T13:00:00+05:30" },
+        ],
+      },
+    }).booking.createDraft(validInput);
+
+    expect(breakdown.surcharges.find((s) => s.code === "DEMAND_SURGE")).toBeUndefined();
+  });
+
+  it("does not apply a DEMAND_SURGE surcharge below the 70% utilization floor", async () => {
+    const priceRules: PriceRule[] = [{ kind: "DEMAND_SURGE_TOGGLE", id: "pr_surge", zoneId: "z1", active: true }];
+    const { breakdown } = await caller({
+      priceRules,
+      scheduling: { activeZoneIds: ["z1"], capacityByZone: { z1: 10 } }, // 0 overlapping / 10 capacity = 0%
+    }).booking.createDraft(validInput);
+
+    expect(breakdown.surcharges.find((s) => s.code === "DEMAND_SURGE")).toBeUndefined();
   });
 
   it("applies a wallet credit as a discount line (WAL-4)", async () => {

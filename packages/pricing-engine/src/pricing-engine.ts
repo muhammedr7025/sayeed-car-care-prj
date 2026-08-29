@@ -32,7 +32,10 @@ export interface PricingAddOn {
 
 export type PricingSurcharge =
   | { code: "ZONE_OUT_OF_AREA"; amountPaise: Paise; label?: string }
-  | { code: "PEAK_SLOT"; amountPaise: Paise; label?: string };
+  | { code: "PEAK_SLOT"; amountPaise: Paise; label?: string }
+  /** PRICE-1/2 — computed by `computeDemandSurcharge`, opt-in per request;
+   *  `calculatePrice` treats it like any other surcharge, no special-casing. */
+  | { code: "DEMAND_SURGE"; amountPaise: Paise; label?: string };
 
 export type PricingDiscount =
   | { code: "PROMO"; promoCode: string; percentOff?: number; amountOffPaise?: Paise; label?: string }
@@ -77,6 +80,7 @@ export class PricingError extends Error {
 const DEFAULT_LABELS: Readonly<Record<string, string>> = Object.freeze({
   ZONE_OUT_OF_AREA: "Out-of-zone travel surcharge",
   PEAK_SLOT: "Peak-slot surcharge",
+  DEMAND_SURGE: "High-demand surcharge",
   PROMO: "Promo discount",
   SUBSCRIPTION: "Subscription discount",
   REFERRAL_CREDIT: "Referral credit",

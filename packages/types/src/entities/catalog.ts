@@ -100,6 +100,16 @@ export const PriceRuleSchema = z.discriminatedUnion("kind", [
     percentOff: z.number().gt(0).lte(100),
     active: z.boolean().default(true),
   }),
+  z.object({
+    kind: z.literal("DEMAND_SURGE_TOGGLE"),
+    id: IdSchema,
+    zoneId: IdSchema,
+    /** Unlike every other rule kind, there's no `amountPaise` here — the
+     *  surcharge itself is computed live by `computeDemandSurcharge`
+     *  (PRICE-1) from the zone's current utilization, not a fixed admin-set
+     *  value. This rule is purely the per-zone on/off switch (PRICE-2). */
+    active: z.boolean().default(true),
+  }),
 ]);
 export type PriceRule = z.infer<typeof PriceRuleSchema>;
 
@@ -126,6 +136,7 @@ export const NewPriceRuleSchema = z
     }),
     z.object({ kind: z.literal("REFERRAL_CREDIT"), amountPaise: PaiseSchema, active: z.boolean().default(true) }),
     z.object({ kind: z.literal("SUBSCRIPTION_DISCOUNT"), planId: IdSchema, percentOff: z.number().gt(0).lte(100), active: z.boolean().default(true) }),
+    z.object({ kind: z.literal("DEMAND_SURGE_TOGGLE"), zoneId: IdSchema, active: z.boolean().default(true) }),
   ])
   .superRefine((rule, ctx) => {
     if (rule.kind === "PROMO" && rule.percentOff == null && rule.amountOffPaise == null) {

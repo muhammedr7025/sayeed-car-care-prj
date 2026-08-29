@@ -120,6 +120,7 @@ enum PriceRuleKind {
   PROMO
   REFERRAL_CREDIT
   SUBSCRIPTION_DISCOUNT
+  DEMAND_SURGE_TOGGLE
 }
 
 // ---------------------------------------------------------------------------

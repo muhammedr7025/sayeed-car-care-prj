@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { calculatePrice, type PricingSurcharge, type PricingDiscount } from "@sayyed/pricing-engine";
+import { calculatePrice, computeDemandSurcharge, type PricingSurcharge, type PricingDiscount } from "@sayyed/pricing-engine";
 import { assertSlotBookable, SlotUnavailableError } from "@sayyed/slot-availability";
 import { assertBookingTransitionAllowed, BookingTransitionError } from "@sayyed/booking-engine";
 import {
@@ -103,7 +103,7 @@ export const bookingRouter = router({
   createDraft: protectedProcedure.input(createDraftInput).mutation(async ({ ctx, input }) => {
     assertRepos(ctx);
     const customerId = ctx.principal.userId;
-    const { catalog, vehicle, address, booking, promo, priceRule, wallet, subscription } = ctx.repos;
+    const { catalog, vehicle, address, booking, promo, priceRule, wallet, subscription, scheduling } = ctx.repos;
 
     const service = await catalog.getById(input.serviceId);
     if (!service) throw new TRPCError({ code: "NOT_FOUND", message: "unknown service" });
@@ -171,6 +171,11 @@ export const bookingRouter = router({
       discounts = [...discounts, { code: "SUBSCRIPTION", planId: activeSub.planId, percentOff: 100 }];
     }
 
+    const segment = VehicleSegmentSchema.parse(car.segment);
+    const slotEndsAtIso = new Date(
+      Date.parse(input.slotStartsAt) + service.durationMinutes * 60_000
+    ).toISOString();
+
     // ADM-2 — active zone / peak-slot surcharge rules feed the Pricing Engine.
     // (The CRUD + audit trail is ADM-2's; this is the surcharge *feed*.)
     const surcharges: PricingSurcharge[] = [];
@@ -184,9 +189,22 @@ export const bookingRouter = router({
           surcharges.push({ code: "PEAK_SLOT", amountPaise: rule.amountPaise, label: "Peak-slot surcharge" });
         }
       }
+      // PRICE-2 — an admin per-zone on/off switch; the surcharge amount
+      // itself is always computed live from the zone's current utilization
+      // (PRICE-1), never a fixed admin-set value like every other rule kind.
+      if (rule.kind === "DEMAND_SURGE_TOGGLE" && addr.zoneId && rule.zoneId === addr.zoneId) {
+        const capacity = await scheduling.zoneCapacity(addr.zoneId);
+        if (capacity > 0) {
+          const overlapping = await scheduling.overlappingAssignments(addr.zoneId, input.slotStartsAt, slotEndsAtIso);
+          const utilizationPct = (overlapping / capacity) * 100;
+          const amountPaise = computeDemandSurcharge(utilizationPct, service.basePriceBySegment[segment]);
+          if (amountPaise > 0) {
+            surcharges.push({ code: "DEMAND_SURGE", amountPaise, label: "High-demand surcharge" });
+          }
+        }
+      }
     }
 
-    const segment = VehicleSegmentSchema.parse(car.segment);
     const breakdown = calculatePrice({
       service: { id: service.id, name: service.name, basePriceBySegment: service.basePriceBySegment },
       segment,
@@ -194,10 +212,6 @@ export const bookingRouter = router({
       surcharges,
       discounts,
     });
-
-    const slotEndsAt = new Date(
-      Date.parse(input.slotStartsAt) + service.durationMinutes * 60_000
-    ).toISOString();
 
     const walletAppliedPaise = -(breakdown.discounts.find((d) => d.code === "WALLET_CREDIT")?.amountPaise ?? 0);
 
@@ -208,7 +222,7 @@ export const bookingRouter = router({
       serviceItemId: input.serviceId,
       addOnIds: input.addOnIds,
       slotStartsAt: input.slotStartsAt,
-      slotEndsAt,
+      slotEndsAt: slotEndsAtIso,
       priceTraceId: breakdown.traceId,
       totalPaise: breakdown.totalPaise,
       ...(walletAppliedPaise > 0 ? { walletAppliedPaise } : {}),

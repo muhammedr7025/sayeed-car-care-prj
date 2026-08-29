@@ -28,6 +28,8 @@ function fromRow(row: PrismaPriceRule): PriceRule {
       return { ...base, kind: "REFERRAL_CREDIT", amountPaise: row.amountPaise ?? 0 };
     case "SUBSCRIPTION_DISCOUNT":
       return { ...base, kind: "SUBSCRIPTION_DISCOUNT", planId: row.planId ?? "", percentOff: row.percentOff ?? 0 };
+    case "DEMAND_SURGE_TOGGLE":
+      return { ...base, kind: "DEMAND_SURGE_TOGGLE", zoneId: row.zoneId ?? "" };
   }
 }
 
