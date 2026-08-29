@@ -11,7 +11,7 @@ import {
 } from "@sayyed/types";
 import { router, protectedProcedure } from "../trpc";
 import { assertRepos } from "../repos";
-import { DEFAULT_SCHEDULING } from "../scheduling-config";
+import { resolveSchedulingConfig } from "../scheduling-config";
 import { toPhotoUrl } from "../photo-url";
 import { notify } from "../notify";
 
@@ -260,6 +260,8 @@ export const bookingRouter = router({
       const overlapping = zoneActive
         ? await scheduling.overlappingAssignments(zoneId, booking.slotStartsAt, booking.slotEndsAt)
         : 0;
+      // CITY-2 — the zone's own scheduling config, not the platform default.
+      const schedulingConfig = resolveSchedulingConfig(await scheduling.zoneSchedulingConfig(zoneId));
 
       try {
         assertSlotBookable(
@@ -274,7 +276,7 @@ export const bookingRouter = router({
             zoneSlotCapacity: capacity,
             workerDoubleBooked: false,
             leadTimeMinutes: Math.floor((Date.parse(booking.slotStartsAt) - ctx.now()) / 60_000),
-            minLeadTimeMinutes: DEFAULT_SCHEDULING.minLeadTimeMinutes,
+            minLeadTimeMinutes: schedulingConfig.minLeadTimeMinutes,
             isPeakWindow: false,
           }
         );

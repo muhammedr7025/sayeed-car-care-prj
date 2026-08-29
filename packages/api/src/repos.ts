@@ -14,6 +14,7 @@ import type {
   ProcessedEventStore,
   ZoneRepo,
   ZoneRecord,
+  NewZone,
   WaitlistRepo,
   NewWaitlistLead,
   SocietyRepo,
@@ -253,6 +254,7 @@ export interface InMemorySchedulingSeed {
   capacityByZone?: Readonly<Record<string, number>>;
   assignments?: readonly { zoneId: string; startsAt: string; endsAt: string }[];
   payAfterZoneIds?: readonly string[];
+  schedulingConfigByZone?: Readonly<Record<string, Record<string, unknown>>>;
 }
 
 /** In-memory `SchedulingRepo` for tests and local dev. */
@@ -261,6 +263,7 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
   const capacity = seed.capacityByZone ?? {};
   const assignments = seed.assignments ?? [];
   const payAfterZones = new Set(seed.payAfterZoneIds ?? []);
+  const schedulingConfigByZone = seed.schedulingConfigByZone ?? {};
 
   return {
     async isZoneActive(zoneId) {
@@ -278,6 +281,9 @@ export function createInMemorySchedulingRepo(seed: InMemorySchedulingSeed = {}):
       return assignments.filter(
         (a) => a.zoneId === zoneId && Date.parse(a.startsAt) < end && Date.parse(a.endsAt) > start
       ).length;
+    },
+    async zoneSchedulingConfig(zoneId) {
+      return schedulingConfigByZone[zoneId] ?? null;
     },
   };
 }
@@ -327,15 +333,18 @@ export function createInMemoryAddressRepo(seed: AddressSeed[] = []): AddressRepo
 }
 
 /** In-memory `ZoneRepo` for tests and local dev. */
-export function createInMemoryZoneRepo(seed: ZoneRecord[] = []): ZoneRepo {
+export function createInMemoryZoneRepo(seed: ZoneRecord[] = []): ZoneRepo & { created: NewZone[] } {
   const zones: (ZoneRecord & { name?: string; hubId?: string })[] = [...seed];
+  const created: NewZone[] = [];
   let counter = seed.length;
   return {
+    created,
     async list() {
       return zones;
     },
     async create(input) {
       counter += 1;
+      created.push(input);
       const zone = { id: `zone_${counter}`, active: true, geofence: input.geofence, name: input.name, hubId: input.hubId };
       zones.push(zone);
       return zone;

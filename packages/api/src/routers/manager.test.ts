@@ -8,6 +8,8 @@ import {
   createInMemoryReviewRepo,
   createInMemoryZoneRepo,
   createInMemoryShiftRepo,
+  createInMemorySchedulingRepo,
+  type InMemorySchedulingSeed,
 } from "../repos";
 
 const createCaller = createCallerFactory(appRouter);
@@ -27,11 +29,15 @@ function caller(opts: {
   seed?: ManagerDashboardBookingSeed[];
   role?: "manager" | "customer";
   zoneIds?: string[];
+  scheduling?: InMemorySchedulingSeed;
 } = {}) {
   return createCaller(
     makeTestContext({
       principal: { userId: MANAGER, role: opts.role ?? "manager", zoneIds: opts.zoneIds ?? [ZONE] },
-      repos: makeTestRepos({ managerDashboard: createInMemoryManagerDashboardRepo(opts.seed ?? []) }),
+      repos: makeTestRepos({
+        managerDashboard: createInMemoryManagerDashboardRepo(opts.seed ?? []),
+        scheduling: createInMemorySchedulingRepo(opts.scheduling ?? {}),
+      }),
       now: () => NOW,
     })
   );
@@ -59,6 +65,24 @@ describe("manager.dashboard", () => {
       seed: [booking({ jobStatus: "ADDITIONAL_WORK" })],
     }).manager.dashboard({ zoneId: ZONE });
     expect(result.jobsInProgress).toBe(1);
+  });
+
+  it("(CITY-2) resolves 'today' using the zone's own scheduling override, not the platform default", async () => {
+    // NOW = 2026-08-27T04:00:00Z. Under the IST default (+330), local time is
+    // 09:30 on 2026-08-27 — "today" is Aug 27. Under a -270 (-4:30) override,
+    // local time is 2026-08-26T23:30 — "today" is Aug 26 instead, a window
+    // this booking (placed mid-day on Aug 26 UTC) falls inside, but the IST
+    // default's Aug-27 window (which starts at 2026-08-26T18:30Z) does not.
+    const result = await caller({
+      seed: [booking({ bookingId: "b1", slotStartsAt: "2026-08-26T12:00:00Z" })],
+      scheduling: { schedulingConfigByZone: { [ZONE]: { utcOffsetMinutes: -270 } } },
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(result.bookingsToday).toBe(1);
+
+    const withoutOverride = await caller({
+      seed: [booking({ bookingId: "b1", slotStartsAt: "2026-08-26T12:00:00Z" })],
+    }).manager.dashboard({ zoneId: ZONE });
+    expect(withoutOverride.bookingsToday).toBe(0);
   });
 
   it("excludes bookings outside today's range", async () => {

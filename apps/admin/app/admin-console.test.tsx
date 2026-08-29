@@ -157,6 +157,31 @@ describe("AdminConsole", () => {
     });
   });
 
+  it("omits schedulingConfig entirely when no override fields are filled in (CITY-3)", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/zone name/i), { target: { value: "Indiranagar" } });
+    fireEvent.change(screen.getByLabelText(/hub id/i), { target: { value: "hub_1" } });
+    fireEvent.click(screen.getByRole("button", { name: /create zone/i }));
+    await waitFor(() => {
+      const call = calls.find((c) => c.path === "admin.createZone");
+      expect(call?.input).not.toHaveProperty("schedulingConfig");
+    });
+  });
+
+  it("passes a UTC offset override through to admin.createZone (CITY-3)", async () => {
+    const { responder, calls } = baseResponder();
+    renderConsole(responder);
+    fireEvent.change(screen.getByLabelText(/zone name/i), { target: { value: "Kochi" } });
+    fireEvent.change(screen.getByLabelText(/hub id/i), { target: { value: "hub_kochi" } });
+    fireEvent.change(screen.getByLabelText(/utc offset/i), { target: { value: "330" } });
+    fireEvent.click(screen.getByRole("button", { name: /create zone/i }));
+    await waitFor(() => {
+      const call = calls.find((c) => c.path === "admin.createZone");
+      expect(call?.input).toMatchObject({ schedulingConfig: { utcOffsetMinutes: 330 } });
+    });
+  });
+
   it("queries revenue once a date range is set", async () => {
     const { responder, calls } = baseResponder({
       "admin.revenue": () => ({

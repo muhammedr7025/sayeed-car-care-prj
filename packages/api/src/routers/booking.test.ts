@@ -351,6 +351,21 @@ describe("booking.confirm", () => {
     ).rejects.toMatchObject({ code: "PRECONDITION_FAILED" });
   });
 
+  it("(CITY-2) honors the zone's own minLeadTimeMinutes override, not the platform default", async () => {
+    // The slot is a week away — comfortably past the 120-minute platform
+    // default — but this zone overrides it to an absurdly high value, which
+    // must still reject the confirm if the override is actually being read.
+    await expect(
+      caller({
+        scheduling: {
+          activeZoneIds: ["z1"],
+          capacityByZone: { z1: 2 },
+          schedulingConfigByZone: { z1: { minLeadTimeMinutes: 999_999_999 } },
+        },
+      }).booking.confirm({ bookingId: "bk_1" })
+    ).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
   it("pay-after (WAL-4): debits the wallet by the amount applied at draft time", async () => {
     const wallet = createInMemoryWalletRepo();
     await wallet.credit({ customerId: CUSTOMER, amountPaise: 100_000, reason: "REFERRAL_CREDIT" });

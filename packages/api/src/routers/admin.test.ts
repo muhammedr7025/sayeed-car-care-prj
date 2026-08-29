@@ -189,6 +189,30 @@ describe("admin zone & society setup (ADM-4)", () => {
     expect(log.map((e) => e.action)).toEqual(["society.create", "zone.create", "hub.create"]);
   });
 
+  it("passes a scheduling-config override through to ZoneRepo.create (CITY-1/3)", async () => {
+    const { createInMemoryUserRepo, createInMemoryZoneRepo } = await import("../repos");
+    const zone = createInMemoryZoneRepo();
+    const api = createCaller(
+      makeTestContext({
+        principal: { userId: "u_admin", role: "admin", zoneIds: [] },
+        repos: makeTestRepos({ user: createInMemoryUserRepo([manager]), zone }),
+      })
+    );
+
+    await api.admin.createZone({
+      name: "Kochi",
+      hubId: "hub_kochi",
+      geofence: [
+        { lat: 9.9, lng: 76.2 },
+        { lat: 9.95, lng: 76.2 },
+        { lat: 9.95, lng: 76.3 },
+      ],
+      schedulingConfig: { utcOffsetMinutes: 330, dayStart: "09:00" },
+    });
+
+    expect(zone.created[0]).toMatchObject({ schedulingConfig: { utcOffsetMinutes: 330, dayStart: "09:00" } });
+  });
+
   it("bulk-imports societies and reports the count", async () => {
     const { createInMemoryUserRepo } = await import("../repos");
     const api = createCaller(

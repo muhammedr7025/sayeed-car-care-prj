@@ -3,7 +3,7 @@ import { TRPCError } from "@trpc/server";
 import { generateDaySlots, checkSlotAvailability } from "@sayyed/slot-availability";
 import { router, publicProcedure } from "../trpc";
 import { assertRepos } from "../repos";
-import { DEFAULT_SCHEDULING } from "../scheduling-config";
+import { resolveSchedulingConfig } from "../scheduling-config";
 
 export const slotsRouter = router({
   /** Bookable slots for a service in a zone on a given local date (PRD §8.3). */
@@ -25,12 +25,11 @@ export const slotsRouter = router({
       const zoneActive = await scheduling.isZoneActive(input.zoneId);
       const capacity = zoneActive ? await scheduling.zoneCapacity(input.zoneId) : 0;
       const nowMs = ctx.now();
+      // CITY-2 — every zone resolves its own scheduling config (falls back
+      // to the platform default when the zone has no override on file).
+      const schedulingConfig = resolveSchedulingConfig(await scheduling.zoneSchedulingConfig(input.zoneId));
 
-      const candidates = generateDaySlots(
-        DEFAULT_SCHEDULING,
-        input.date,
-        service.durationMinutes
-      );
+      const candidates = generateDaySlots(schedulingConfig, input.date, service.durationMinutes);
 
       const evaluated = await Promise.all(
         candidates.map(async (slot) => {
@@ -49,7 +48,7 @@ export const slotsRouter = router({
               zoneSlotCapacity: capacity,
               workerDoubleBooked: false,
               leadTimeMinutes: Math.floor((Date.parse(slot.startsAt) - nowMs) / 60_000),
-              minLeadTimeMinutes: DEFAULT_SCHEDULING.minLeadTimeMinutes,
+              minLeadTimeMinutes: schedulingConfig.minLeadTimeMinutes,
               isPeakWindow: slot.peakSlot,
             }
           );

@@ -129,6 +129,12 @@ export const jobRouter = router({
     .input(z.object({ date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional() }))
     .query(async ({ ctx, input }) => {
       assertRepos(ctx);
+      // CITY-2 — deliberately still the platform default, not a per-zone
+      // resolution: a worker's "today" queue spans whatever zone(s) their
+      // jobs happen to be in, with no single zone to resolve a config from.
+      // A worker literally spanning two different timezones in one shift
+      // isn't a scenario worth solving; every other zone-scoped call site
+      // (manager.*, slots.available, booking.confirm) resolves per-zone.
       const offset = formatUtcOffset(DEFAULT_SCHEDULING.utcOffsetMinutes);
       const date = input.date ?? localDate(ctx.now(), DEFAULT_SCHEDULING.utcOffsetMinutes);
       const rangeStartIso = `${date}T00:00:00${offset}`;

@@ -21,6 +21,17 @@ import { computeCohortRetention } from "../cohort-retention";
  *  (AUTH-3), never admin-provisioned. */
 const StaffRoleSchema = z.enum(["worker", "manager", "admin", "super_admin"]);
 
+/** Mirrors `@sayyed/api`'s `SchedulingConfigOverride` shape (CITY-1/3) —
+ *  every field optional, same reasoning as `SegmentFilterSchema` below. */
+const SchedulingConfigOverrideSchema = z.object({
+  dayStart: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  dayEnd: z.string().regex(/^\d{2}:\d{2}$/).optional(),
+  slotStepMinutes: z.number().int().positive().optional(),
+  utcOffsetMinutes: z.number().int().optional(),
+  minLeadTimeMinutes: z.number().int().nonnegative().optional(),
+  peakWindows: z.array(z.object({ from: z.string().regex(/^\d{2}:\d{2}$/), to: z.string().regex(/^\d{2}:\d{2}$/) })).optional(),
+});
+
 /** Mirrors `@sayyed/api`'s `SegmentFilter` shape (MKT-2) — kept local to the
  *  router since `SegmentFilter` itself is a plain TS interface, not a Zod
  *  schema, and this is the only place a client submits one over the wire. */
@@ -168,6 +179,7 @@ export const adminRouter = router({
         hubId: z.string().min(1),
         geofence: z.array(GeoPointSchema).min(3),
         workerCapacity: z.number().int().nonnegative().optional(),
+        schedulingConfig: SchedulingConfigOverrideSchema.optional(),
       })
     )
     .mutation(async ({ ctx, input }) => {

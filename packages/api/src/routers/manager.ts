@@ -5,7 +5,7 @@ import { formatUtcOffset } from "@sayyed/slot-availability";
 import { clusterRoutes } from "@sayyed/dispatch-engine";
 import { router, managerProcedure } from "../trpc";
 import { assertRepos } from "../repos";
-import { DEFAULT_SCHEDULING } from "../scheduling-config";
+import { resolveSchedulingConfig } from "../scheduling-config";
 
 /** Minutes of tolerance before a late/missing arrival counts as an SLA
  *  breach (MGR-1). TODO(ADM-2): make this admin-configurable per zone. */
@@ -49,8 +49,9 @@ export const managerRouter = router({
         throw err;
       }
 
-      const offset = formatUtcOffset(DEFAULT_SCHEDULING.utcOffsetMinutes);
-      const date = input.date ?? localDate(ctx.now(), DEFAULT_SCHEDULING.utcOffsetMinutes);
+      const schedulingConfig = resolveSchedulingConfig(await ctx.repos.scheduling.zoneSchedulingConfig(input.zoneId));
+      const offset = formatUtcOffset(schedulingConfig.utcOffsetMinutes);
+      const date = input.date ?? localDate(ctx.now(), schedulingConfig.utcOffsetMinutes);
       const rangeStartIso = `${date}T00:00:00${offset}`;
       const rangeEndIso = new Date(Date.parse(rangeStartIso) + 24 * 60 * 60 * 1000).toISOString();
 
@@ -84,8 +85,9 @@ export const managerRouter = router({
         throw err;
       }
 
-      const offset = formatUtcOffset(DEFAULT_SCHEDULING.utcOffsetMinutes);
-      const date = input.date ?? localDate(ctx.now(), DEFAULT_SCHEDULING.utcOffsetMinutes);
+      const schedulingConfig = resolveSchedulingConfig(await ctx.repos.scheduling.zoneSchedulingConfig(input.zoneId));
+      const offset = formatUtcOffset(schedulingConfig.utcOffsetMinutes);
+      const date = input.date ?? localDate(ctx.now(), schedulingConfig.utcOffsetMinutes);
       const rangeStartIso = `${date}T00:00:00${offset}`;
       const rangeEndIso = new Date(Date.parse(rangeStartIso) + 24 * 60 * 60 * 1000).toISOString();
 
@@ -153,8 +155,9 @@ export const managerRouter = router({
         throw new TRPCError({ code: "PRECONDITION_FAILED", message: "zone has no hub configured" });
       }
 
-      const offset = formatUtcOffset(DEFAULT_SCHEDULING.utcOffsetMinutes);
-      const date = input.date ?? localDate(ctx.now(), DEFAULT_SCHEDULING.utcOffsetMinutes);
+      const schedulingConfig = resolveSchedulingConfig(await ctx.repos.scheduling.zoneSchedulingConfig(input.zoneId));
+      const offset = formatUtcOffset(schedulingConfig.utcOffsetMinutes);
+      const date = input.date ?? localDate(ctx.now(), schedulingConfig.utcOffsetMinutes);
       const rangeStartIso = `${date}T00:00:00${offset}`;
       const rangeEndIso = new Date(Date.parse(rangeStartIso) + 24 * 60 * 60 * 1000).toISOString();
 

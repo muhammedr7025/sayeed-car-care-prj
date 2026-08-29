@@ -38,5 +38,12 @@ export function createPrismaSchedulingRepo(prisma: PrismaClient): SchedulingRepo
         },
       });
     },
+    async zoneSchedulingConfig(zoneId) {
+      const zone = await prisma.zone.findUnique({
+        where: { id: zoneId },
+        select: { schedulingConfig: true },
+      });
+      return (zone?.schedulingConfig as Record<string, unknown> | null) ?? null;
+    },
   };
 }

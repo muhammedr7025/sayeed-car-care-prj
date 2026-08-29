@@ -15,6 +15,11 @@ export interface NewZone {
   hubId: string;
   geofence: GeoPoint[];
   workerCapacity?: number;
+  /** A partial scheduling override (CITY-1/3) — `@sayyed/api`'s
+   *  `SchedulingConfigOverride`, persisted as loose JSON here (same
+   *  convention as MKT-2's `Campaign.segmentFilter`). Omitted entirely
+   *  means "use the platform default," not an empty override object. */
+  schedulingConfig?: Record<string, unknown>;
 }
 
 export interface ZoneRepo {

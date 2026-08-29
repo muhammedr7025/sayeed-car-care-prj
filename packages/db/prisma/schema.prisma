@@ -229,6 +229,10 @@ model Zone {
   // Whether this zone offers pay-after-service (PAY-3) — admin-configurable (ADM-2).
   payAfterEnabled Boolean @default(false)
   geofence       Json
+  // Scheduling overrides (CITY-1) — a partial `SchedulingConfigOverride`
+  // (@sayyed/api). `null` means "use the platform default" (Bengaluru/IST)
+  // unchanged — no migration needed for existing zones.
+  schedulingConfig Json?
   createdAt      DateTime @default(now())
 
   societies Society[]

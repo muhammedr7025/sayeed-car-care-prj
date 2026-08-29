@@ -104,4 +104,22 @@ describe("slots.available", () => {
     expect(out.find((s) => s.startsAt.includes("T08:00"))).toBeUndefined();
     expect(out.find((s) => s.startsAt.includes("T09:30"))).toBeDefined(); // 150 min away
   });
+
+  it("computes slots in a zone's own overridden UTC offset (CITY-2)", async () => {
+    const out = await caller({
+      activeZoneIds: ["z1"],
+      capacityByZone: { z1: 2 },
+      schedulingConfigByZone: { z1: { utcOffsetMinutes: 210 } }, // IST−2, hypothetical
+    }).slots.available({ zoneId: "z1", serviceId: "svc", date: DATE });
+    expect(out[0]?.startsAt).toBe("2026-09-01T08:00:00+03:30");
+  });
+
+  it("leaves an unrelated zone's slots on the platform default", async () => {
+    const out = await caller({
+      activeZoneIds: ["z1", "z2"],
+      capacityByZone: { z1: 2, z2: 2 },
+      schedulingConfigByZone: { z1: { utcOffsetMinutes: 210 } },
+    }).slots.available({ zoneId: "z2", serviceId: "svc", date: DATE });
+    expect(out[0]?.startsAt).toBe("2026-09-01T08:00:00+05:30");
+  });
 });

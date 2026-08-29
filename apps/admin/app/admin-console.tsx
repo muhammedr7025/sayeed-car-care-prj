@@ -225,6 +225,9 @@ function ZonesSection() {
   const [zoneName, setZoneName] = useState("");
   const [hubId, setHubId] = useState("");
   const [fence, setFence] = useState("12.90,77.55\n12.99,77.55\n12.99,77.65");
+  const [utcOffsetMinutes, setUtcOffsetMinutes] = useState("");
+  const [dayStart, setDayStart] = useState("");
+  const [dayEnd, setDayEnd] = useState("");
   const [zoneDone, setZoneDone] = useState<string | null>(null);
   const [zoneErr, setZoneErr] = useState<string | null>(null);
 
@@ -248,8 +251,22 @@ function ZonesSection() {
           e.preventDefault();
           if (!canCreateZone) return;
           setZoneErr(null);
+          // CITY-3 — every override field is optional; omit the whole
+          // `schedulingConfig` object (not an empty one) when nothing was
+          // filled in, so a zone with no overrides is indistinguishable
+          // from one created before this ticket existed.
+          const schedulingConfig: Record<string, unknown> = {
+            ...(utcOffsetMinutes.trim() ? { utcOffsetMinutes: Number(utcOffsetMinutes) } : {}),
+            ...(dayStart.trim() ? { dayStart: dayStart.trim() } : {}),
+            ...(dayEnd.trim() ? { dayEnd: dayEnd.trim() } : {}),
+          };
           try {
-            const zone = await createZone.mutateAsync({ name: zoneName.trim(), hubId: hubId.trim(), geofence: points });
+            const zone = await createZone.mutateAsync({
+              name: zoneName.trim(),
+              hubId: hubId.trim(),
+              geofence: points,
+              ...(Object.keys(schedulingConfig).length > 0 ? { schedulingConfig } : {}),
+            });
             setZoneDone(zone.id);
             setZoneName("");
           } catch (err) {
@@ -263,6 +280,20 @@ function ZonesSection() {
         <input id="zone-hub" value={hubId} onChange={(e) => setHubId(e.target.value)} />
         <label htmlFor="zone-fence">Geofence (one &quot;lat,lng&quot; per line, min 3)</label>
         <textarea id="zone-fence" value={fence} onChange={(e) => setFence(e.target.value)} />
+
+        <h3>Scheduling override (optional — a new city&apos;s timezone or hours)</h3>
+        <label htmlFor="zone-utc-offset">UTC offset (minutes)</label>
+        <input
+          id="zone-utc-offset"
+          inputMode="numeric"
+          value={utcOffsetMinutes}
+          onChange={(e) => setUtcOffsetMinutes(e.target.value.replace(/[^-\d]/g, ""))}
+        />
+        <label htmlFor="zone-day-start">Day start (HH:MM)</label>
+        <input id="zone-day-start" value={dayStart} onChange={(e) => setDayStart(e.target.value)} />
+        <label htmlFor="zone-day-end">Day end (HH:MM)</label>
+        <input id="zone-day-end" value={dayEnd} onChange={(e) => setDayEnd(e.target.value)} />
+
         {zoneErr ? <p role="alert">{zoneErr}</p> : null}
         {zoneDone ? <p role="status">Zone {zoneDone} created.</p> : null}
         <Button type="submit" disabled={!canCreateZone}>

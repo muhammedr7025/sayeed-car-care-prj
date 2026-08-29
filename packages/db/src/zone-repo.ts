@@ -20,6 +20,7 @@ export function createPrismaZoneRepo(prisma: PrismaClient): ZoneRepo {
           hubId: input.hubId,
           geofence: input.geofence as unknown as object,
           ...(input.workerCapacity != null ? { workerCapacity: input.workerCapacity } : {}),
+          ...(input.schedulingConfig != null ? { schedulingConfig: input.schedulingConfig as object } : {}),
         },
       });
       return { id: row.id, active: row.active, geofence: input.geofence, name: row.name, hubId: row.hubId };
