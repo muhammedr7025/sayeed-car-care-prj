@@ -27,6 +27,7 @@ import { referralRouter } from "./referral";
 import { subscriptionRouter } from "./subscription";
 import { npsRouter } from "./nps";
 import { claimRouter } from "./claim";
+import { mediaRouter } from "./media";
 
 export const appRouter = router({
   auth: authRouter,
@@ -57,6 +58,7 @@ export const appRouter = router({
   subscription: subscriptionRouter,
   nps: npsRouter,
   claim: claimRouter,
+  media: mediaRouter,
 });
 
 export type AppRouter = typeof appRouter;

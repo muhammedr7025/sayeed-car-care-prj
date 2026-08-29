@@ -96,6 +96,7 @@ export function makeTestContext(overrides: Partial<Context> = {}): Context {
     otp: null,
     repos: null,
     payments: null,
+    media: null,
     invoiceDelivery: null,
     notificationSender: null,
     realtime: null,

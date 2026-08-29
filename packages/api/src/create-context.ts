@@ -42,7 +42,9 @@ import {
   createPrismaClaimRepo,
 } from "@sayyed/db";
 import { createInMemoryRealtimeChannel } from "@sayyed/realtime";
-import type { Context, OtpServices, PaymentServices, SessionLike } from "./context";
+import { S3Client, PutObjectCommand } from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import type { Context, OtpServices, PaymentServices, MediaStorage, SessionLike } from "./context";
 import { principalFromSession } from "./context";
 import type { Repos } from "./repos";
 
@@ -134,6 +136,38 @@ export function createBaseContext(session?: SessionLike | null): Context {
       return { id: data.id };
     },
   };
+  /** INF-7 — S3-compatible presigned uploads (AWS S3 or Cloudflare R2, both
+   *  speak the same API; `MEDIA_ENDPOINT` overrides the endpoint for R2).
+   *  Throws a clear, actionable error if unconfigured rather than silently
+   *  no-opping — mirrors `payments.createOrder`'s Razorpay-credentials check
+   *  above. The signed URL itself can't be verified against a real bucket in
+   *  this environment; only the "throws when unconfigured" path is testable. */
+  const media: MediaStorage = {
+    async createUploadUrl({ key, contentType }) {
+      const bucket = process.env["MEDIA_BUCKET"];
+      const region = process.env["MEDIA_REGION"];
+      const accessKeyId = process.env["MEDIA_ACCESS_KEY_ID"];
+      const secretAccessKey = process.env["MEDIA_SECRET_ACCESS_KEY"];
+      if (!bucket || !region || !accessKeyId || !secretAccessKey) {
+        throw new Error(
+          "Media storage is not configured (MEDIA_BUCKET / MEDIA_REGION / MEDIA_ACCESS_KEY_ID / MEDIA_SECRET_ACCESS_KEY)"
+        );
+      }
+      const endpoint = process.env["MEDIA_ENDPOINT"];
+      const client = new S3Client({
+        region,
+        credentials: { accessKeyId, secretAccessKey },
+        ...(endpoint ? { endpoint, forcePathStyle: true } : {}),
+      });
+      const uploadUrl = await getSignedUrl(
+        client,
+        new PutObjectCommand({ Bucket: bucket, Key: key, ContentType: contentType }),
+        { expiresIn: 900 }
+      );
+      return { uploadUrl };
+    },
+  };
+
   const invoiceDelivery = {
     deliver: ({ invoiceNumber, bookingId, toEmail }: { invoiceNumber: string; bookingId: string; toEmail: string | null }) => {
       console.info(
@@ -153,6 +187,7 @@ export function createBaseContext(session?: SessionLike | null): Context {
     prisma,
     otp,
     payments,
+    media,
     repos,
     invoiceDelivery,
     notificationSender,

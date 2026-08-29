@@ -44,6 +44,23 @@ export interface PaymentServices {
   keyId: string;
 }
 
+/**
+ * Presigned-upload storage for worker/customer photo evidence (INF-7). The
+ * real implementation is a thin adapter over an S3-compatible bucket
+ * (AWS S3 or Cloudflare R2, both speak the same API) — `createUploadUrl`
+ * throws if `MEDIA_*` credentials (`.env.example`) aren't configured, same convention as
+ * `PaymentServices.createOrder`'s Razorpay-credentials check. Read-side
+ * signed URLs are still `packages/api/src/photo-url.ts`'s documented
+ * placeholder — a real bucket is needed to produce a working signed GET URL
+ * at all, so there is nothing safe to build there without one.
+ */
+export interface MediaStorage {
+  /** `key` is always derived server-side by the caller (never accepted
+   *  from the client) so a caller can never write outside their own
+   *  authorized namespace — see `packages/api/src/routers/media.ts`. */
+  createUploadUrl: (input: { key: string; contentType: string }) => Promise<{ uploadUrl: string }>;
+}
+
 /** Delivers a generated invoice PDF out-of-band (INV-2) — email today,
  *  WhatsApp later. The PDF bytes are real; real storage/transport is the
  *  `INF-6`/`INF-7` gap, so the dev implementation just logs. */
@@ -92,6 +109,8 @@ export interface Context {
   prisma: PrismaClient | null;
   otp: OtpServices | null;
   payments: PaymentServices | null;
+  /** INF-7 — `null` until `MEDIA_S3_*` credentials are wired. */
+  media: MediaStorage | null;
   repos: Repos | null;
   invoiceDelivery: InvoiceDelivery | null;
   notificationSender: NotificationSender | null;
