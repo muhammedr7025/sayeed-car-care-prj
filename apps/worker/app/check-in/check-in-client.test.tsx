@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
@@ -9,6 +9,10 @@ import { browserGeolocator } from "../../lib/geolocation";
 
 vi.mock("../../lib/geolocation", () => ({
   browserGeolocator: { getCurrentPosition: vi.fn().mockResolvedValue({ lat: 12.9716, lng: 77.5946 }) },
+}));
+
+vi.mock("../../lib/sha256", () => ({
+  browserHasher: { sha256Hex: vi.fn().mockResolvedValue("a".repeat(64)) },
 }));
 
 function mockLink(responder: (path: string, input: unknown) => unknown): TRPCLink<AppRouter> {
@@ -44,10 +48,20 @@ function selfieFile() {
 }
 
 describe("CheckInClient — no open shift", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("checks in through the real shift.checkIn mutation", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     renderCheckIn((path, input) => {
       if (path === "shift.status") return { open: null };
+      if (path === "media.createUploadUrl") {
+        expect(input).toMatchObject({ purpose: "SELFIE", sha256: "a".repeat(64) });
+        return { uploadUrl: "https://media.test/upload", storageKey: "selfies/u_worker-test" };
+      }
       if (path === "shift.checkIn") {
+        expect(input).toMatchObject({ selfieStorageKey: "selfies/u_worker-test" });
         return { id: "shift_1", ...(input as Record<string, unknown>), checkedInAt: "2026-08-27T05:30:00Z", createdAt: "2026-08-27T05:30:00Z" };
       }
       throw new Error(`unexpected path: ${path}`);
@@ -65,8 +79,12 @@ describe("CheckInClient — no open shift", () => {
   });
 
   it("surfaces a server-side geofence rejection as an alert", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     renderCheckIn((path) => {
       if (path === "shift.status") return { open: null };
+      if (path === "media.createUploadUrl") {
+        return { uploadUrl: "https://media.test/upload", storageKey: "selfies/u_worker-test" };
+      }
       if (path === "shift.checkIn") {
         throw new Error("OUT_OF_RANGE: you must be within 200m of the hub to check in");
       }

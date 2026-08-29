@@ -2,6 +2,7 @@ import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { CheckInForm, type CheckInFormProps } from "./CheckInForm";
 import type { Geolocator } from "../../lib/geolocation";
+import type { Hasher } from "../../lib/sha256";
 import { expectNoA11yViolations } from "../../test/axe";
 
 function makeGeolocator(over: Partial<Geolocator> = {}): Geolocator {
@@ -11,12 +12,16 @@ function makeGeolocator(over: Partial<Geolocator> = {}): Geolocator {
   };
 }
 
+function makeHasher(over: Partial<Hasher> = {}): Hasher {
+  return { sha256Hex: vi.fn().mockResolvedValue("a".repeat(64)), ...over };
+}
+
 function selfieFile() {
   return new File(["selfie"], "selfie.jpg", { type: "image/jpeg" });
 }
 
 const renderForm = (props: Partial<CheckInFormProps> = {}) =>
-  render(<CheckInForm geolocator={makeGeolocator()} onSubmit={vi.fn()} {...props} />);
+  render(<CheckInForm geolocator={makeGeolocator()} hasher={makeHasher()} onSubmit={vi.fn()} {...props} />);
 
 describe("CheckInForm", () => {
   it("keeps submit disabled until hub, location, and selfie are all set", async () => {
@@ -50,7 +55,8 @@ describe("CheckInForm", () => {
       expect(onSubmit).toHaveBeenCalledWith({
         hubId: "hub_1",
         geo: { lat: 12.9716, lng: 77.5946 },
-        selfieStorageKey: expect.stringContaining("selfie.jpg"),
+        selfieFile: expect.any(File),
+        selfieSha256: "a".repeat(64),
       })
     );
     expect(await screen.findByRole("status")).toHaveTextContent(/great shift/i);

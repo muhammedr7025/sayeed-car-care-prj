@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
@@ -47,6 +47,10 @@ function renderGarage(responder: (path: string, input: unknown) => unknown) {
 }
 
 describe("GarageClient", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("loads and lists the signed-in customer's vehicles", async () => {
     renderGarage((path) => {
       if (path === "vehicle.list") return [bmw];
@@ -105,9 +109,14 @@ describe("GarageClient", () => {
   });
 
   it("uploads a vehicle photo and refreshes the list (VEH-1)", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     let vehicles: Vehicle[] = [bmw];
     renderGarage((path, input) => {
       if (path === "vehicle.list") return vehicles;
+      if (path === "media.createUploadUrl") {
+        expect(input).toMatchObject({ purpose: "VEHICLE_PHOTO", vehicleId: "v1" });
+        return { uploadUrl: "https://media.test/upload", storageKey: "vehicles/v1/test" };
+      }
       if (path === "vehicle.addPhoto") {
         const { vehicleId, storageKey } = input as { vehicleId: string; storageKey: string };
         vehicles = vehicles.map((v) =>

@@ -7,13 +7,13 @@ import { getTranslations } from "@/i18n";
 import type { Hasher } from "../../lib/sha256";
 
 type SignOffInput =
-  | { method: "SIGNATURE"; storageKey: string }
+  | { method: "SIGNATURE"; file: File; sha256: string }
   | { method: "OTP"; challengeId: string; code: string };
 
 export interface HandoverApi {
   uploadAfterPhoto: (args: {
     angle: BeforePhotoAngle;
-    storageKey: string;
+    file: File;
     sha256: string;
     capturedAt: string;
   }) => Promise<{ capturedAngles: BeforePhotoAngle[]; complete: boolean }>;
@@ -64,7 +64,7 @@ export function HandoverPanel({ hasher, api, onCompleted }: HandoverPanelProps) 
       const sha256 = await hasher.sha256Hex(await readFileAsArrayBuffer(file));
       const result = await api.uploadAfterPhoto({
         angle,
-        storageKey: `photos/${Date.now()}-after-${angle}-${file.name}`,
+        file,
         sha256,
         capturedAt: new Date().toISOString(),
       });
@@ -82,7 +82,8 @@ export function HandoverPanel({ hasher, api, onCompleted }: HandoverPanelProps) 
     setBusy(true);
     setError(null);
     try {
-      await api.signOff({ method: "SIGNATURE", storageKey: `signatures/${Date.now()}-${file.name}` });
+      const sha256 = await hasher.sha256Hex(await readFileAsArrayBuffer(file));
+      await api.signOff({ method: "SIGNATURE", file, sha256 });
       setSignedOff(true);
     } catch {
       setError(t("job.signOffError"));

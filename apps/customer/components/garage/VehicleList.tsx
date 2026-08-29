@@ -9,7 +9,7 @@ export interface VehicleListProps {
   vehicles: Vehicle[];
   onRemove: (id: string) => Promise<void> | void;
   hasher: Hasher;
-  onAddPhoto: (vehicleId: string, storageKey: string) => Promise<void> | void;
+  onAddPhoto: (vehicleId: string, file: File, sha256: string) => Promise<void> | void;
 }
 
 /** `File.arrayBuffer()` isn't implemented everywhere (notably some jsdom
@@ -51,7 +51,7 @@ function VehicleRow({
   vehicle: Vehicle;
   onRemove: (id: string) => Promise<void> | void;
   hasher: Hasher;
-  onAddPhoto: (vehicleId: string, storageKey: string) => Promise<void> | void;
+  onAddPhoto: (vehicleId: string, file: File, sha256: string) => Promise<void> | void;
 }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -80,7 +80,7 @@ function VehicleRow({
     setError(null);
     try {
       const sha256 = await hasher.sha256Hex(await readFileAsArrayBuffer(file));
-      await onAddPhoto(vehicle.id, `vehicles/${vehicle.id}/${sha256}-${file.name}`);
+      await onAddPhoto(vehicle.id, file, sha256);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not upload that photo.");
     } finally {

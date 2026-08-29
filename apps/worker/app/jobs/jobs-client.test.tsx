@@ -1,4 +1,4 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { createTRPCClient, TRPCClientError, type TRPCLink } from "@trpc/client";
 import { observable } from "@trpc/server/observable";
@@ -54,6 +54,10 @@ function renderJobs(responder: (path: string, input: unknown) => unknown) {
 }
 
 describe("JobsClient", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it("shows a loading state then the masked job cards", async () => {
     renderJobs((path) => {
       if (path === "job.queue") return [card];
@@ -116,6 +120,7 @@ describe("JobsClient", () => {
   });
 
   it("JOB-2/JOB-3: drives a job from ASSIGNED through before-photos to IN_PROGRESS via the wired mutations", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     let status: WorkerJobCard["status"] = "ASSIGNED";
     let queueCalls = 0;
     renderJobs((path, input) => {
@@ -133,8 +138,12 @@ describe("JobsClient", () => {
         status = "ARRIVED";
         return { id: "job_1", bookingId: "bk_1", workerId: "w_1", status, addressGeo: { lat: 12.9716, lng: 77.5946 }, addressLine: "x" };
       }
+      if (path === "media.createUploadUrl") {
+        expect(input).toMatchObject({ purpose: "JOB_PHOTO", jobId: "job_1", kind: "BEFORE", angle: "FRONT" });
+        return { uploadUrl: "https://media.test/upload", storageKey: "photos/job_1/BEFORE/FRONT-test" };
+      }
       if (path === "job.uploadBeforePhoto") {
-        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64) });
+        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64), storageKey: "photos/job_1/BEFORE/FRONT-test" });
         return {
           photo: { id: "p_1" },
           capturedAngles: ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"],
@@ -201,6 +210,7 @@ describe("JobsClient", () => {
   });
 
   it("JOB-5: uploads after-photos, signs off, and completes the job via the wired mutations", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 200 })));
     const inProgressCard: WorkerJobCard = { ...card, status: "IN_PROGRESS", startedAt: "2026-08-27T10:00:00Z" };
     const requiredAngles = ["FRONT", "REAR", "LEFT", "RIGHT", "INTERIOR_FRONT"];
     let completeCalled = false;
@@ -213,12 +223,21 @@ describe("JobsClient", () => {
           complete: true,
         };
       }
+      if (path === "media.createUploadUrl") {
+        const purpose = (input as { purpose: string }).purpose;
+        if (purpose === "JOB_PHOTO") {
+          expect(input).toMatchObject({ jobId: "job_1", kind: "AFTER", angle: "FRONT" });
+          return { uploadUrl: "https://media.test/upload", storageKey: "photos/job_1/AFTER/FRONT-test" };
+        }
+        expect(input).toMatchObject({ purpose: "SIGNATURE", jobId: "job_1" });
+        return { uploadUrl: "https://media.test/upload", storageKey: "signatures/job_1-test" };
+      }
       if (path === "job.uploadAfterPhoto") {
-        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64) });
+        expect(input).toMatchObject({ jobId: "job_1", angle: "FRONT", sha256: "a".repeat(64), storageKey: "photos/job_1/AFTER/FRONT-test" });
         return { photo: { id: "p_1" }, capturedAngles: requiredAngles, requiredAngles, complete: true };
       }
       if (path === "job.signOff") {
-        expect(input).toMatchObject({ jobId: "job_1", method: "SIGNATURE" });
+        expect(input).toMatchObject({ jobId: "job_1", method: "SIGNATURE", storageKey: "signatures/job_1-test" });
         return { signedOffAt: "2026-08-27T05:10:00Z" };
       }
       if (path === "job.complete") {

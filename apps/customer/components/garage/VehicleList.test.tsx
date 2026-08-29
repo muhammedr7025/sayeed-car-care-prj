@@ -79,7 +79,7 @@ describe("VehicleList", () => {
     expect(screen.getByText(/2 of 6 photos/i)).toBeInTheDocument();
   });
 
-  it("uploads a photo via the injected hasher, then reports the storage key (VEH-1)", async () => {
+  it("uploads a photo via the injected hasher, then reports the file and its hash (VEH-1)", async () => {
     const hasher = makeHasher();
     const onAddPhoto = vi.fn().mockResolvedValue(undefined);
     renderList({ vehicles: [vehicle()], hasher, onAddPhoto });
@@ -87,9 +87,7 @@ describe("VehicleList", () => {
     fireEvent.change(screen.getByLabelText(/add photo/i), { target: { files: [photoFile()] } });
 
     await waitFor(() => expect(hasher.sha256Hex).toHaveBeenCalled());
-    await waitFor(() =>
-      expect(onAddPhoto).toHaveBeenCalledWith("v1", expect.stringContaining("a".repeat(64)))
-    );
+    await waitFor(() => expect(onAddPhoto).toHaveBeenCalledWith("v1", expect.any(File), "a".repeat(64)));
   });
 
   it("disables the photo input once the vehicle is at the photo cap", () => {

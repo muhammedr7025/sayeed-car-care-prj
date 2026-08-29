@@ -6,6 +6,7 @@ import { VehicleForm } from "../../components/garage/VehicleForm";
 import { VehicleList } from "../../components/garage/VehicleList";
 import { VehicleHistory } from "../../components/garage/VehicleHistory";
 import { browserHasher } from "../../lib/sha256";
+import { putObject } from "../../lib/uploader";
 
 /** The connected garage view (PRD §8.1, VEH-1) — `/garage` renders this once
  *  `auth()` has confirmed a session. Add/remove both refetch `vehicle.list`
@@ -16,6 +17,7 @@ export function GarageClient() {
   const addVehicle = useMutation(trpc.vehicle.add.mutationOptions());
   const removeVehicle = useMutation(trpc.vehicle.remove.mutationOptions());
   const addPhoto = useMutation(trpc.vehicle.addPhoto.mutationOptions());
+  const createUploadUrl = useMutation(trpc.media.createUploadUrl.mutationOptions());
 
   return (
     <main className="portal">
@@ -39,7 +41,14 @@ export function GarageClient() {
               await removeVehicle.mutateAsync({ id });
               await vehicles.refetch();
             }}
-            onAddPhoto={async (vehicleId, storageKey) => {
+            onAddPhoto={async (vehicleId, file, sha256) => {
+              const { uploadUrl, storageKey } = await createUploadUrl.mutateAsync({
+                purpose: "VEHICLE_PHOTO",
+                vehicleId,
+                sha256,
+                contentType: file.type,
+              });
+              await putObject(uploadUrl, file);
               await addPhoto.mutateAsync({ vehicleId, storageKey });
               await vehicles.refetch();
             }}

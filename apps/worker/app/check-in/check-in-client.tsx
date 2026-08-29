@@ -5,6 +5,8 @@ import { useTRPC } from "../../lib/trpc";
 import { CheckInForm } from "../../components/shift/CheckInForm";
 import { CheckOutPanel } from "../../components/shift/CheckOutPanel";
 import { browserGeolocator } from "../../lib/geolocation";
+import { browserHasher } from "../../lib/sha256";
+import { putObject } from "../../lib/uploader";
 import { getTranslations } from "@/i18n";
 
 /** The connected shift check-in/check-out view (WKR-1) — `shift.status`
@@ -15,6 +17,7 @@ export function CheckInClient() {
   const trpc = useTRPC();
   const status = useQuery(trpc.shift.status.queryOptions());
   const checkIn = useMutation(trpc.shift.checkIn.mutationOptions());
+  const createUploadUrl = useMutation(trpc.media.createUploadUrl.mutationOptions());
   const checkOut = useMutation(trpc.shift.checkOut.mutationOptions());
 
   if (status.isLoading) {
@@ -44,8 +47,15 @@ export function CheckInClient() {
       ) : (
         <CheckInForm
           geolocator={browserGeolocator}
-          onSubmit={async (values) => {
-            await checkIn.mutateAsync(values);
+          hasher={browserHasher}
+          onSubmit={async ({ hubId, geo, selfieFile, selfieSha256 }) => {
+            const { uploadUrl, storageKey } = await createUploadUrl.mutateAsync({
+              purpose: "SELFIE",
+              sha256: selfieSha256,
+              contentType: selfieFile.type,
+            });
+            await putObject(uploadUrl, selfieFile);
+            await checkIn.mutateAsync({ hubId, geo, selfieStorageKey: storageKey });
           }}
         />
       )}

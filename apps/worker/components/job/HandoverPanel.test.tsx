@@ -60,17 +60,19 @@ describe("HandoverPanel", () => {
     expect(screen.getByRole("button", { name: /^complete job$/i })).toBeDisabled();
   });
 
-  it("signature path: uploading a signature file records sign-off", async () => {
+  it("signature path: uploading a signature file hashes it and records sign-off", async () => {
     const api = makeApi();
-    render(<HandoverPanel hasher={makeHasher()} api={api} onCompleted={vi.fn()} />);
+    const hasher = makeHasher();
+    render(<HandoverPanel hasher={hasher} api={api} onCompleted={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /customer signs/i }));
     const signatureInput = await screen.findByLabelText(/upload signature/i);
     fireEvent.change(signatureInput, { target: { files: [photoFile("sig.png")] } });
 
+    await waitFor(() => expect(hasher.sha256Hex).toHaveBeenCalled());
     await waitFor(() =>
       expect(api.signOff).toHaveBeenCalledWith(
-        expect.objectContaining({ method: "SIGNATURE", storageKey: expect.stringContaining("sig.png") })
+        expect.objectContaining({ method: "SIGNATURE", file: expect.any(File), sha256: "a".repeat(64) })
       )
     );
     expect(await screen.findByText(/signed off/i)).toBeInTheDocument();

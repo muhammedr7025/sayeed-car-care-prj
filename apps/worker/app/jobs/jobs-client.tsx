@@ -8,6 +8,7 @@ import { getTranslations } from "@/i18n";
 import { JobActions } from "../../components/job/JobActions";
 import { browserGeolocator } from "../../lib/geolocation";
 import { browserHasher } from "../../lib/sha256";
+import { putObject } from "../../lib/uploader";
 import { useOfflineQueue } from "../../lib/use-offline-queue";
 
 /** Today's job queue (PRD §9.1, §9.2; JOB-1) — every card comes straight
@@ -24,6 +25,7 @@ export function JobsClient() {
   const startNavigation = useMutation(trpc.job.startNavigation.mutationOptions());
   const arrive = useMutation(trpc.job.arrive.mutationOptions());
   const uploadBeforePhoto = useMutation(trpc.job.uploadBeforePhoto.mutationOptions());
+  const createUploadUrl = useMutation(trpc.media.createUploadUrl.mutationOptions());
   const startWork = useMutation(trpc.job.startWork.mutationOptions());
   const toggleChecklistStep = useMutation(trpc.checklist.toggleStep.mutationOptions());
   const completeChecklist = useMutation(trpc.checklist.complete.mutationOptions());
@@ -119,8 +121,18 @@ export function JobsClient() {
                         { id: `${jobCard.jobId}:job.arrive`, path: "job.arrive", payload: { jobId: jobCard.jobId, geo }, optimistic: { status: "ARRIVED" as const } },
                         async () => ({ status: (await arrive.mutateAsync({ jobId: jobCard.jobId, geo })).status }),
                       ),
-                    uploadBeforePhoto: (args) =>
-                      uploadBeforePhoto.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    uploadBeforePhoto: async ({ angle, file, sha256, capturedAt }) => {
+                      const { uploadUrl, storageKey } = await createUploadUrl.mutateAsync({
+                        purpose: "JOB_PHOTO",
+                        jobId: jobCard.jobId,
+                        kind: "BEFORE",
+                        angle,
+                        sha256,
+                        contentType: file.type,
+                      });
+                      await putObject(uploadUrl, file);
+                      return uploadBeforePhoto.mutateAsync({ jobId: jobCard.jobId, angle, storageKey, sha256, capturedAt });
+                    },
                     startWork: () =>
                       offline.runOrQueue(
                         { id: `${jobCard.jobId}:job.startWork`, path: "job.startWork", payload: { jobId: jobCard.jobId }, optimistic: { status: "IN_PROGRESS" as const } },
@@ -148,9 +160,37 @@ export function JobsClient() {
                     raise: (args) => raiseAdditionalWork.mutateAsync({ jobId: jobCard.jobId, ...args }),
                   }}
                   handoverApi={{
-                    uploadAfterPhoto: (args) => uploadAfterPhoto.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    uploadAfterPhoto: async ({ angle, file, sha256, capturedAt }) => {
+                      const { uploadUrl, storageKey } = await createUploadUrl.mutateAsync({
+                        purpose: "JOB_PHOTO",
+                        jobId: jobCard.jobId,
+                        kind: "AFTER",
+                        angle,
+                        sha256,
+                        contentType: file.type,
+                      });
+                      await putObject(uploadUrl, file);
+                      return uploadAfterPhoto.mutateAsync({ jobId: jobCard.jobId, angle, storageKey, sha256, capturedAt });
+                    },
                     requestSignOffOtp: () => requestSignOffOtp.mutateAsync({ jobId: jobCard.jobId }),
-                    signOff: (args) => signOff.mutateAsync({ jobId: jobCard.jobId, ...args }),
+                    signOff: async (args) => {
+                      if (args.method === "OTP") {
+                        return signOff.mutateAsync({
+                          jobId: jobCard.jobId,
+                          method: "OTP",
+                          challengeId: args.challengeId,
+                          code: args.code,
+                        });
+                      }
+                      const { uploadUrl, storageKey } = await createUploadUrl.mutateAsync({
+                        purpose: "SIGNATURE",
+                        jobId: jobCard.jobId,
+                        sha256: args.sha256,
+                        contentType: args.file.type,
+                      });
+                      await putObject(uploadUrl, args.file);
+                      return signOff.mutateAsync({ jobId: jobCard.jobId, method: "SIGNATURE", storageKey });
+                    },
                     complete: () =>
                       offline.runOrQueue(
                         { id: `${jobCard.jobId}:job.complete`, path: "job.complete", payload: { jobId: jobCard.jobId }, optimistic: { status: "COMPLETED" as const } },

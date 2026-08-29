@@ -16,7 +16,7 @@ export interface JobActionsApi {
   arrive: (geo: GeoPoint) => Promise<{ status: JobStatus }>;
   uploadBeforePhoto: (args: {
     angle: BeforePhotoAngle;
-    storageKey: string;
+    file: File;
     sha256: string;
     capturedAt: string;
   }) => Promise<{ capturedAngles: BeforePhotoAngle[]; complete: boolean }>;
@@ -117,7 +117,7 @@ export function JobActions({
       const sha256 = await hasher.sha256Hex(await readFileAsArrayBuffer(file));
       const result = await api.uploadBeforePhoto({
         angle,
-        storageKey: `photos/${Date.now()}-${angle}-${file.name}`,
+        file,
         sha256,
         capturedAt: new Date().toISOString(),
       });
