@@ -7,6 +7,7 @@ import { useTRPC } from "../lib/trpc";
 
 const rupees = (paise: number) => `₹${(paise / 100).toLocaleString("en-IN")}`;
 const SEGMENTS = ["HATCHBACK", "SEDAN", "SUV", "LUXURY"] as const;
+const SUBSCRIPTION_CADENCES = ["MONTHLY", "QUARTERLY"] as const;
 const STAFF_ROLES = ["worker", "manager", "admin", "super_admin"] as const;
 const parseZoneIds = (raw: string): string[] =>
   raw
@@ -29,6 +30,7 @@ export function AdminConsole() {
       <RevenueSection />
       <StaffSection />
       <UpsellSection />
+      <SubscriptionPlansSection />
     </main>
   );
 }
@@ -628,6 +630,131 @@ function UpsellSection() {
         {error ? <p role="alert">{error}</p> : null}
         <Button type="submit" disabled={!canCreate}>
           Add upsell item
+        </Button>
+      </form>
+    </section>
+  );
+}
+
+// --- SUB-1/SUB-7: subscription plan catalog --------------------------------
+
+function SubscriptionPlansSection() {
+  const trpc = useTRPC();
+  const plans = useQuery(trpc.admin.subscriptionPlans.queryOptions());
+  const createPlan = useMutation(trpc.admin.createSubscriptionPlan.mutationOptions());
+  const updatePlan = useMutation(trpc.admin.updateSubscriptionPlan.mutationOptions());
+
+  const [name, setName] = useState("");
+  const [cadence, setCadence] = useState<(typeof SUBSCRIPTION_CADENCES)[number]>("MONTHLY");
+  const [includedCredits, setIncludedCredits] = useState("");
+  const [price, setPrice] = useState("");
+  const [error, setError] = useState<string | null>(null);
+
+  const creditsNum = Number(includedCredits);
+  const priceNum = Number(price);
+  const canCreate =
+    name.trim() !== "" &&
+    Number.isInteger(creditsNum) &&
+    creditsNum > 0 &&
+    Number.isInteger(priceNum) &&
+    priceNum >= 0;
+
+  return (
+    <section aria-label="Subscription plans">
+      <h2>Subscription plans</h2>
+      {plans.isLoading ? <p role="status">Loading subscription plans…</p> : null}
+      {plans.data ? (
+        <table>
+          <thead>
+            <tr>
+              <th>Plan</th>
+              <th>Cadence</th>
+              <th>Credits</th>
+              <th>Price</th>
+              <th>Status</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {plans.data.map((plan) => (
+              <tr key={plan.id}>
+                <td>{plan.name}</td>
+                <td>{plan.cadence}</td>
+                <td>{plan.includedCredits}</td>
+                <td>{rupees(plan.pricePaise)}</td>
+                <td>{plan.active ? "Active" : "Retired"}</td>
+                <td>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    onClick={async () => {
+                      await updatePlan.mutateAsync({ id: plan.id, patch: { active: !plan.active } });
+                      await plans.refetch();
+                    }}
+                  >
+                    {plan.active ? "Retire" : "Reinstate"}
+                  </Button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+
+      <form
+        onSubmit={async (e) => {
+          e.preventDefault();
+          if (!canCreate) return;
+          setError(null);
+          try {
+            await createPlan.mutateAsync({
+              name: name.trim(),
+              cadence,
+              includedCredits: creditsNum,
+              pricePaise: priceNum,
+              active: true,
+            });
+            setName("");
+            setIncludedCredits("");
+            setPrice("");
+            await plans.refetch();
+          } catch (err) {
+            setError(err instanceof Error ? err.message : "Could not add this subscription plan.");
+          }
+        }}
+      >
+        <h3>Add a subscription plan</h3>
+        <label htmlFor="plan-name">Name</label>
+        <input id="plan-name" value={name} onChange={(e) => setName(e.target.value)} />
+        <label htmlFor="plan-cadence">Cadence</label>
+        <select
+          id="plan-cadence"
+          value={cadence}
+          onChange={(e) => setCadence(e.target.value as (typeof SUBSCRIPTION_CADENCES)[number])}
+        >
+          {SUBSCRIPTION_CADENCES.map((c) => (
+            <option key={c} value={c}>
+              {c}
+            </option>
+          ))}
+        </select>
+        <label htmlFor="plan-credits">Included credits</label>
+        <input
+          id="plan-credits"
+          inputMode="numeric"
+          value={includedCredits}
+          onChange={(e) => setIncludedCredits(e.target.value.replace(/\D/g, ""))}
+        />
+        <label htmlFor="plan-price">Price (paise)</label>
+        <input
+          id="plan-price"
+          inputMode="numeric"
+          value={price}
+          onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))}
+        />
+        {error ? <p role="alert">{error}</p> : null}
+        <Button type="submit" disabled={!canCreate}>
+          Add plan
         </Button>
       </form>
     </section>

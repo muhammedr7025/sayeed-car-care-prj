@@ -44,6 +44,28 @@ describe("createInMemorySubscriptionRepo (SUB-2)", () => {
   });
 });
 
+describe("getCurrentForCustomer (SUB-7)", () => {
+  it("returns an ACTIVE subscription", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2 });
+    expect(await repo.getCurrentForCustomer(CUSTOMER)).toEqual(sub);
+  });
+
+  it("returns a PAUSED subscription too", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2 });
+    await repo.patch(sub.id, { status: "PAUSED", pausedAt: new Date().toISOString() });
+    expect(await repo.getCurrentForCustomer(CUSTOMER)).toMatchObject({ id: sub.id, status: "PAUSED" });
+  });
+
+  it("returns null for a CANCELLED subscription", async () => {
+    const repo = createInMemorySubscriptionRepo();
+    const sub = await repo.create({ customerId: CUSTOMER, planId: "plan_1", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2 });
+    await repo.patch(sub.id, { status: "CANCELLED" });
+    expect(await repo.getCurrentForCustomer(CUSTOMER)).toBeNull();
+  });
+});
+
 describe("redeemCredit (SUB-5)", () => {
   it("decrements creditsRemaining by 1", async () => {
     const repo = createInMemorySubscriptionRepo();

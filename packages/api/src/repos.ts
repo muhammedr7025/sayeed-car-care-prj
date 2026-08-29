@@ -1473,6 +1473,13 @@ export function createInMemorySubscriptionRepo(
     async getActiveForCustomer(customerId) {
       return subscriptions.find((s) => s.customerId === customerId && s.status === "ACTIVE") ?? null;
     },
+    async getCurrentForCustomer(customerId) {
+      return (
+        subscriptions.find(
+          (s) => s.customerId === customerId && (s.status === "ACTIVE" || s.status === "PAUSED")
+        ) ?? null
+      );
+    },
     async getById(id) {
       return subscriptions.find((s) => s.id === id) ?? null;
     },

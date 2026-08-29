@@ -286,4 +286,64 @@ describe("BookClient", () => {
     await waitFor(() => expect((lastDraftInput as { walletApplyPaise?: number }).walletApplyPaise).toBe(15_000));
     expect(await screen.findByText(/₹\s?3,650/)).toBeInTheDocument();
   });
+
+  it("surfaces the active subscription's remaining credits and applies one in the draft (SUB-7)", async () => {
+    let lastDraftInput: unknown;
+    renderBook((path, input) => {
+      switch (path) {
+        case "vehicle.list":
+          return [car];
+        case "address.list":
+          return [serviceableAddress];
+        case "catalog.list":
+          return [service];
+        case "catalog.addOns":
+          return [];
+        case "subscription.mine":
+          return { id: "sub_1", customerId: "u1", planId: "plan_1", status: "ACTIVE", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 2, pausedAt: null, createdAt: "2026-08-01T00:00:00Z" };
+        case "slots.available":
+          return [
+            {
+              startsAt: "2026-09-01T09:00:00+05:30",
+              endsAt: "2026-09-01T12:00:00+05:30",
+              peakSlot: false,
+              surchargeApplies: false,
+            },
+          ];
+        case "booking.createDraft":
+          lastDraftInput = input;
+          return {
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: (input as { useSubscriptionCredit?: boolean }).useSubscriptionCredit
+                ? [{ code: "SUBSCRIPTION", label: "Subscription credit", amountPaise: -380_000 }]
+                : [],
+              totalPaise: (input as { useSubscriptionCredit?: boolean }).useSubscriptionCredit ? 0 : 380_000,
+              traceId: "pt_x",
+            },
+          };
+        default:
+          throw new Error(`unexpected path: ${path} ${JSON.stringify(input)}`);
+      }
+    });
+
+    await screen.findByLabelText(/vehicle/i);
+    fireEvent.change(screen.getByLabelText(/vehicle/i), { target: { value: "v1" } });
+    fireEvent.change(screen.getByLabelText(/^address$/i), { target: { value: "addr1" } });
+
+    await screen.findByRole("heading", { name: "Full Detailing" });
+    fireEvent.click(screen.getByRole("button", { name: /^select$/i }));
+    fireEvent.change(screen.getByLabelText(/date/i), { target: { value: "2026-09-01" } });
+    fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+    fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+
+    expect(await screen.findByText(/2.*credit/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: /use a subscription credit/i }));
+
+    await waitFor(() => expect((lastDraftInput as { useSubscriptionCredit?: boolean }).useSubscriptionCredit).toBe(true));
+  });
 });

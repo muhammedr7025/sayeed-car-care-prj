@@ -57,6 +57,8 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
         ];
       case "admin.upsellItems":
         return [];
+      case "admin.subscriptionPlans":
+        return [];
       case "admin.updateService":
       case "admin.updatePriceRule":
       case "admin.createAddOn":
@@ -64,6 +66,8 @@ function baseResponder(overrides: Record<string, unknown> = {}) {
       case "admin.revenue":
       case "admin.createUpsellItem":
       case "admin.updateUpsellItem":
+      case "admin.createSubscriptionPlan":
+      case "admin.updateSubscriptionPlan":
         return {};
       default:
         throw new Error(`unexpected path: ${path}`);
@@ -91,6 +95,7 @@ describe("AdminConsole", () => {
     expect(screen.getByRole("heading", { name: /^revenue$/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /staff accounts/i })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: /upsell catalog/i })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /subscription plans/i })).toBeInTheDocument();
     expect(await screen.findByText(/Full Detailing/)).toBeInTheDocument();
   });
 
@@ -227,6 +232,52 @@ describe("AdminConsole", () => {
     await waitFor(() =>
       expect(calls.find((c) => c.path === "admin.updateUpsellItem")?.input).toEqual({
         id: "up_1",
+        patch: { active: false },
+      }),
+    );
+  });
+
+  it("adds a subscription plan through admin.createSubscriptionPlan (SUB-7)", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.createSubscriptionPlan": () => ({
+        id: "plan_1",
+        name: "Monthly Shine",
+        cadence: "MONTHLY",
+        includedCredits: 4,
+        pricePaise: 500_00,
+        active: true,
+        createdAt: "2026-08-28T00:00:00Z",
+      }),
+    });
+    renderConsole(responder);
+    const region = await screen.findByRole("region", { name: /subscription plans/i });
+    fireEvent.change(within(region).getByLabelText(/^name$/i), { target: { value: "Monthly Shine" } });
+    fireEvent.change(within(region).getByLabelText(/cadence/i), { target: { value: "MONTHLY" } });
+    fireEvent.change(within(region).getByLabelText(/included credits/i), { target: { value: "4" } });
+    fireEvent.change(within(region).getByLabelText(/price \(paise\)/i), { target: { value: "50000" } });
+    fireEvent.click(within(region).getByRole("button", { name: /^add plan$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.createSubscriptionPlan")?.input).toMatchObject({
+        name: "Monthly Shine",
+        cadence: "MONTHLY",
+        includedCredits: 4,
+        pricePaise: 50000,
+      }),
+    );
+  });
+
+  it("retires a subscription plan through admin.updateSubscriptionPlan (SUB-7)", async () => {
+    const { responder, calls } = baseResponder({
+      "admin.subscriptionPlans": () => [
+        { id: "plan_1", name: "Monthly Shine", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: true, createdAt: "2026-08-28T00:00:00Z" },
+      ],
+    });
+    renderConsole(responder);
+    const region = screen.getByRole("region", { name: /subscription plans/i });
+    fireEvent.click(await within(region).findByRole("button", { name: /^retire$/i }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.path === "admin.updateSubscriptionPlan")?.input).toEqual({
+        id: "plan_1",
         patch: { active: false },
       }),
     );

@@ -25,6 +25,7 @@ export interface BookingFlowApi {
     slotStartsAt: string;
     promoCode?: string;
     walletApplyPaise?: number;
+    useSubscriptionCredit?: boolean;
   }) => Promise<DraftResult>;
   confirm: (args: { bookingId: string; paymentMode?: "PAY_NOW" | "PAY_AFTER" }) => Promise<{ status: string }>;
 }
@@ -47,6 +48,9 @@ export interface BookingFlowProps {
   /** The customer's current wallet balance in paise (WAL-5). The apply
    *  control is hidden entirely when this is 0 — nothing to offer. */
   walletBalancePaise?: number;
+  /** Credits left on the customer's active subscription (SUB-7). The apply
+   *  control is hidden entirely when this is 0. */
+  subscriptionCreditsRemaining?: number;
 }
 
 type Step = "catalog" | "slot" | "review" | "confirmed";
@@ -63,6 +67,7 @@ export function BookingFlow({
   onConfirmed,
   payAfterAvailable = false,
   walletBalancePaise = 0,
+  subscriptionCreditsRemaining = 0,
 }: BookingFlowProps) {
   const [step, setStep] = useState<Step>("catalog");
   const [paymentMode, setPaymentMode] = useState<"PAY_NOW" | "PAY_AFTER">("PAY_NOW");
@@ -79,6 +84,7 @@ export function BookingFlow({
   const [promoError, setPromoError] = useState<string | null>(null);
   const [applyingPromo, setApplyingPromo] = useState(false);
   const [walletApplied, setWalletApplied] = useState(false);
+  const [subscriptionCreditApplied, setSubscriptionCreditApplied] = useState(false);
 
   const selectedService = services.find((s) => s.id === serviceId) ?? null;
 
@@ -127,6 +133,7 @@ export function BookingFlow({
           slotStartsAt,
           promoCode: trimmed,
           ...(walletApplied ? { walletApplyPaise: walletBalancePaise } : {}),
+          ...(subscriptionCreditApplied ? { useSubscriptionCredit: true } : {}),
         })
       );
       setAppliedPromoCode(trimmed);
@@ -154,11 +161,41 @@ export function BookingFlow({
           slotStartsAt,
           ...(appliedPromoCode ? { promoCode: appliedPromoCode } : {}),
           ...(nextApplied ? { walletApplyPaise: walletBalancePaise } : {}),
+          ...(subscriptionCreditApplied ? { useSubscriptionCredit: true } : {}),
         })
       );
       setWalletApplied(nextApplied);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not apply your wallet balance. Please try again.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  /** Applies or removes the subscription credit and re-quotes (SUB-7). Any
+   *  applied promo/wallet credit carries forward — this only toggles the
+   *  subscription-credit line. */
+  async function handleToggleSubscriptionCredit() {
+    if (!serviceId || !slotStartsAt || busy) return;
+    const nextApplied = !subscriptionCreditApplied;
+    setBusy(true);
+    setError(null);
+    try {
+      setDraft(
+        await api.createDraft({
+          vehicleId,
+          addressId,
+          serviceId,
+          addOnIds,
+          slotStartsAt,
+          ...(appliedPromoCode ? { promoCode: appliedPromoCode } : {}),
+          ...(walletApplied ? { walletApplyPaise: walletBalancePaise } : {}),
+          ...(nextApplied ? { useSubscriptionCredit: true } : {}),
+        })
+      );
+      setSubscriptionCreditApplied(nextApplied);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Could not apply your subscription credit. Please try again.");
     } finally {
       setBusy(false);
     }
@@ -268,6 +305,22 @@ export function BookingFlow({
                   onChange={handleToggleWallet}
                 />
                 Use wallet balance
+              </label>
+            </p>
+          ) : null}
+
+          {subscriptionCreditsRemaining > 0 ? (
+            <p>
+              {subscriptionCreditsRemaining} subscription credit{subscriptionCreditsRemaining === 1 ? "" : "s"}{" "}
+              remaining
+              <label>
+                <input
+                  type="checkbox"
+                  checked={subscriptionCreditApplied}
+                  disabled={busy}
+                  onChange={handleToggleSubscriptionCredit}
+                />
+                Use a subscription credit
               </label>
             </p>
           ) : null}

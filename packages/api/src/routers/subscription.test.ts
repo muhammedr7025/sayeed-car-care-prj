@@ -275,3 +275,59 @@ describe("subscription.subscribe", () => {
     await expect(anon.subscription.subscribe({ planId: "plan_1" })).rejects.toMatchObject({ code: "UNAUTHORIZED" });
   });
 });
+
+describe("subscription.plans", () => {
+  it("lists active plans only (SUB-7)", async () => {
+    const subscriptionPlan = createInMemorySubscriptionPlanRepo();
+    await subscriptionPlan.create({ name: "Basic", cadence: "MONTHLY", includedCredits: 4, pricePaise: 500_00, active: true });
+    await subscriptionPlan.create({ name: "Retired", cadence: "MONTHLY", includedCredits: 2, pricePaise: 300_00, active: false });
+    const { customer } = callers({ subscriptionPlan });
+
+    const plans = await customer.subscription.plans();
+    expect(plans).toHaveLength(1);
+    expect(plans[0]).toMatchObject({ name: "Basic" });
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.subscription.plans()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});
+
+describe("subscription.mine", () => {
+  it("returns the caller's own active subscription (SUB-7)", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({ customerId: CUSTOMER, planId: "p", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 3 });
+    const { customer } = callers({ subscription });
+
+    expect(await customer.subscription.mine()).toMatchObject({ id: sub.id });
+  });
+
+  it("returns null when the caller has no active subscription", async () => {
+    const { customer } = callers();
+    expect(await customer.subscription.mine()).toBeNull();
+  });
+
+  it("still returns a PAUSED subscription (so it can be resumed)", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({ customerId: CUSTOMER, planId: "p", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 3 });
+    await subscription.patch(sub.id, { status: "PAUSED", pausedAt: new Date(NOW).toISOString() });
+    const { customer } = callers({ subscription });
+
+    expect(await customer.subscription.mine()).toMatchObject({ id: sub.id, status: "PAUSED" });
+  });
+
+  it("returns null once cancelled", async () => {
+    const subscription = createInMemorySubscriptionRepo();
+    const sub = await subscription.create({ customerId: CUSTOMER, planId: "p", currentPeriodEnd: "2026-10-01T00:00:00Z", creditsRemaining: 3 });
+    await subscription.patch(sub.id, { status: "CANCELLED" });
+    const { customer } = callers({ subscription });
+
+    expect(await customer.subscription.mine()).toBeNull();
+  });
+
+  it("requires authentication", async () => {
+    const anon = createCaller(makeTestContext({ repos: makeTestRepos() }));
+    await expect(anon.subscription.mine()).rejects.toMatchObject({ code: "UNAUTHORIZED" });
+  });
+});

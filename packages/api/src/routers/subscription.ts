@@ -20,6 +20,22 @@ function addMonthsToIso(iso: string, months: number): string {
 }
 
 export const subscriptionRouter = router({
+  /** Active plans a customer can subscribe to (SUB-7) — the retired ones
+   *  `admin.subscriptionPlans` also shows are never offered here. */
+  plans: protectedProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.subscriptionPlan.listActive();
+  }),
+
+  /** The caller's own current (`ACTIVE` or `PAUSED`) subscription, or `null`
+   *  (SUB-7) — the read side of `subscribe`/`pause`/`resume`/`cancel`/`upgrade`.
+   *  Broader than the "one active subscription" invariant check elsewhere,
+   *  so a paused subscription is still visible (and resumable) here. */
+  mine: protectedProcedure.query(async ({ ctx }) => {
+    assertRepos(ctx);
+    return ctx.repos.subscription.getCurrentForCustomer(ctx.principal.userId);
+  }),
+
   /**
    * Creates a new subscription (SUB-3): sets up the billing mandate via the
    * injected `SubscriptionPaymentPort` *before* writing the `Subscription`

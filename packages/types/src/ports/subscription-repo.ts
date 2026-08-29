@@ -33,6 +33,12 @@ export class NoCreditsRemainingError extends Error {
 /** Customer subscription persistence (SUB-2/4). Plan CRUD is `SubscriptionPlanRepo`. */
 export interface SubscriptionRepo {
   getActiveForCustomer(customerId: string): Promise<Subscription | null>;
+  /** The customer's `ACTIVE` or `PAUSED` subscription, if any (SUB-7) —
+   *  broader than `getActiveForCustomer`, which exists specifically to
+   *  enforce "one active subscription at a time" and would otherwise hide
+   *  a paused subscription from the customer's own account view, leaving
+   *  them no way to find it again to resume. */
+  getCurrentForCustomer(customerId: string): Promise<Subscription | null>;
   getById(id: string): Promise<Subscription | null>;
   /** Throws `ActiveSubscriptionExistsError` if the customer already has one. */
   create(input: NewSubscription): Promise<Subscription>;

@@ -26,6 +26,12 @@ export function createPrismaSubscriptionRepo(prisma: PrismaClient): Subscription
       const row = await prisma.subscription.findFirst({ where: { customerId, status: "ACTIVE" } });
       return row ? fromRow(row) : null;
     },
+    async getCurrentForCustomer(customerId) {
+      const row = await prisma.subscription.findFirst({
+        where: { customerId, status: { in: ["ACTIVE", "PAUSED"] } },
+      });
+      return row ? fromRow(row) : null;
+    },
     async getById(id) {
       const row = await prisma.subscription.findUnique({ where: { id } });
       return row ? fromRow(row) : null;

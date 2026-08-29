@@ -401,4 +401,67 @@ describe("BookingFlow", () => {
       expect(lastArgs).not.toHaveProperty("walletApplyPaise");
     });
   });
+
+  describe("subscription credit (SUB-7)", () => {
+    async function reachReview(api: BookingFlowApi, subscriptionCreditsRemaining = 0) {
+      render(
+        <BookingFlow
+          services={[service]}
+          addOns={[engineBay]}
+          vehicleId="veh_1"
+          addressId="addr_1"
+          api={api}
+          subscriptionCreditsRemaining={subscriptionCreditsRemaining}
+        />
+      );
+      chooseServiceAndDate();
+      fireEvent.click(screen.getByRole("button", { name: /find available slots/i }));
+      fireEvent.click(await screen.findByRole("button", { name: /9:00 AM/ }));
+      fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+      await screen.findByRole("button", { name: /confirm booking/i });
+    }
+
+    it("hides the credit control when no credits remain", async () => {
+      await reachReview(makeApi(), 0);
+      expect(screen.queryByRole("checkbox", { name: /use a subscription credit/i })).not.toBeInTheDocument();
+    });
+
+    it("shows remaining credits and re-quotes with useSubscriptionCredit once applied", async () => {
+      const api = makeApi({
+        createDraft: vi
+          .fn()
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [],
+              totalPaise: 380_000,
+              traceId: "pt_x",
+            },
+          })
+          .mockResolvedValueOnce({
+            booking: { id: "bk_1" },
+            breakdown: {
+              base: { code: "BASE", label: "Full Detailing (SUV)", amountPaise: 380_000 },
+              addOns: [],
+              surcharges: [],
+              discounts: [{ code: "SUBSCRIPTION", label: "Subscription credit", amountPaise: -380_000 }],
+              totalPaise: 0,
+              traceId: "pt_y",
+            },
+          }),
+      });
+      await reachReview(api, 3);
+
+      expect(screen.getByText(/3.*credit/i)).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("checkbox", { name: /use a subscription credit/i }));
+
+      await waitFor(() =>
+        expect(api.createDraft).toHaveBeenLastCalledWith(expect.objectContaining({ useSubscriptionCredit: true }))
+      );
+      expect(await screen.findByRole("rowheader", { name: /subscription credit/i })).toBeInTheDocument();
+    });
+  });
 });
