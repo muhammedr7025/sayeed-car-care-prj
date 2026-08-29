@@ -35,3 +35,4 @@ export * from "./notification-repo";
 export * from "./marketing-repo";
 export * from "./campaign-repo";
 export * from "./nps-repo";
+export * from "./claim-repo";

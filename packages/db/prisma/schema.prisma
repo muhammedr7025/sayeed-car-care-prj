@@ -455,6 +455,38 @@ model NpsResponse {
   createdAt  DateTime @default(now())
 }
 
+enum DamageClaimStatus {
+  OPEN
+  UNDER_REVIEW
+  APPROVED
+  REJECTED
+  COMPENSATED
+}
+
+/** A customer-raised damage claim against a completed booking (CLAIM-1..5,
+ *  PRD §11.8). Not `@unique` on `bookingId` — a booking can accumulate
+ *  multiple resolved claims over time; `ClaimRepo.getActiveForBooking`
+ *  enforces "at most one OPEN/UNDER_REVIEW claim at a time" in application
+ *  code, not a DB constraint (same documented caveat as `SubscriptionRepo`'s
+ *  "one active subscription" check). */
+model DamageClaim {
+  id                     String            @id @default(cuid())
+  bookingId              String
+  booking                Booking           @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  jobId                  String
+  customerId             String
+  description            String
+  status                 DamageClaimStatus
+  managerId              String?
+  managerRecommendsApprove Boolean?
+  compensationPaise      Int?
+  resolvedByAdminId      String?
+  createdAt              DateTime          @default(now())
+
+  @@index([bookingId])
+  @@index([status])
+}
+
 // ---------------------------------------------------------------------------
 // Booking & job execution
 // ---------------------------------------------------------------------------
@@ -488,11 +520,12 @@ model Booking {
   subscriptionId     String?
   createdAt     DateTime           @default(now())
 
-  job         Job?
-  payments    Payment[]
-  invoice     Invoice?
-  tip         Tip?
-  npsResponse NpsResponse?
+  job          Job?
+  payments     Payment[]
+  invoice      Invoice?
+  tip          Tip?
+  npsResponse  NpsResponse?
+  damageClaims DamageClaim[]
 
   @@index([customerId])
   @@index([status])

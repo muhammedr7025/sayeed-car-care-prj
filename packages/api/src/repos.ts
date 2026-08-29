@@ -71,6 +71,9 @@ import type {
   NewCampaign,
   NpsRepo,
   NpsResponse,
+  ClaimRepo,
+  DamageClaim,
+  DamageClaimStatus,
   TipRepo,
   Tip,
   ConsumableRepo,
@@ -146,6 +149,7 @@ export interface Repos {
   marketing: MarketingRepo;
   campaign: CampaignRepo;
   nps: NpsRepo;
+  claim: ClaimRepo;
   /** Payment-webhook idempotency (PRD §8.4). */
   processedEvents: ProcessedEventStore;
 }
@@ -1664,6 +1668,61 @@ export function createInMemoryNpsRepo(
         .filter((r) => zoneId == null || bookingZones[r.bookingId] === zoneId)
         .filter((r) => r.createdAt >= fromIso && r.createdAt < toIso)
         .map((r) => ({ score: r.score }));
+    },
+  };
+}
+
+const ACTIVE_CLAIM_STATUSES: readonly DamageClaimStatus[] = ["OPEN", "UNDER_REVIEW"];
+
+/** In-memory `ClaimRepo` for tests and local dev (CLAIM-1). `bookingZones`
+ *  mirrors `ConsumableRepo`/`NpsRepo`'s zone side-map convention. */
+export function createInMemoryClaimRepo(
+  seed: DamageClaim[] = [],
+  bookingZones: Record<string, string> = {}
+): ClaimRepo & { claims: DamageClaim[] } {
+  const claims = [...seed];
+  let counter = seed.length;
+  return {
+    claims,
+    async create(input) {
+      counter += 1;
+      const claim: DamageClaim = {
+        id: `claim_${counter}`,
+        bookingId: input.bookingId,
+        jobId: input.jobId,
+        customerId: input.customerId,
+        description: input.description,
+        status: "OPEN",
+        managerId: null,
+        managerRecommendsApprove: null,
+        compensationPaise: null,
+        resolvedByAdminId: null,
+        createdAt: new Date().toISOString(),
+      };
+      claims.push(claim);
+      return claim;
+    },
+    async getById(id) {
+      return claims.find((c) => c.id === id) ?? null;
+    },
+    async getActiveForBooking(bookingId) {
+      return claims.find((c) => c.bookingId === bookingId && ACTIVE_CLAIM_STATUSES.includes(c.status)) ?? null;
+    },
+    async listForCustomer(customerId) {
+      return claims.filter((c) => c.customerId === customerId);
+    },
+    async listForZone(zoneId, statuses) {
+      return claims.filter((c) => bookingZones[c.bookingId] === zoneId && statuses.includes(c.status));
+    },
+    async listAll(statuses) {
+      return claims.filter((c) => statuses.includes(c.status));
+    },
+    async patch(id, patch) {
+      const index = claims.findIndex((c) => c.id === id);
+      if (index === -1) throw new Error(`claim ${id} not found`);
+      const updated = { ...claims[index], ...patch } as DamageClaim;
+      claims[index] = updated;
+      return updated;
     },
   };
 }

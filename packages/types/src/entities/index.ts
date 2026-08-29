@@ -11,3 +11,4 @@ export * from "./wallet";
 export * from "./referral";
 export * from "./subscription";
 export * from "./nps";
+export * from "./damage-claim";
