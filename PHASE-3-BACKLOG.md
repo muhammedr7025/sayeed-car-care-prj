@@ -1,0 +1,155 @@
+# Phase 3 — Optimization & Expansion Readiness — Execution Backlog
+
+Same discipline as Phases 1/2: **write the failing test(s) that encode the
+acceptance criteria → confirm red → implement → confirm green → full
+verification suite → update this doc → commit.** Order respects dependencies.
+"Layer" says where the code lives.
+
+Status legend: ✅ done · 🟡 partial · ⬜ not started
+
+Canonical spec: [`PRD-Doorstep-Luxury-CarCare-Bengaluru.md`](./PRD-Doorstep-Luxury-CarCare-Bengaluru.md)
+§11.6/§11.7/§11.8/§15/§16/§17; execution plan:
+[`Doorstep-Luxury-CarCare-Build-Prompt.md`](./Doorstep-Luxury-CarCare-Build-Prompt.md)
+Phase 3 section (§3) + NFR gates (§4). Phase 1 status:
+[`PHASE-1-BACKLOG.md`](./PHASE-1-BACKLOG.md) (56/63 ✅). Phase 2 status:
+[`PHASE-2-BACKLOG.md`](./PHASE-2-BACKLOG.md) (every deliverable ✅, three
+items credential-gated).
+
+**The non-negotiables from Phases 1/2 still apply, unchanged:** TDD mandatory
+· before-photo gate stays server-enforced · every customer-facing price still
+traces to the Pricing Engine · one app per portal, no cross-portal imports ·
+workers never receive a raw customer phone number · a derived balance
+(wallet) is never a mutable field.
+
+---
+
+## 0. Product decisions this backlog makes (the PRD leaves these open)
+
+The PRD names three Phase 3 deliverables — damage claims, NPS, multi-city —
+only as capability bullets or roadmap labels (§11.7, §11.8, §15). It
+specifies no state machine, no scoring formula, no approval thresholds, and
+§17 explicitly flags the insurance-partner question as unresolved. Rather
+than block on those open questions, this backlog makes concrete, stated
+decisions, mirroring how Phase 2 handled similar gaps (e.g. SUB-2's
+"per customer" simplification):
+
+- **Damage claim state machine**: `OPEN → UNDER_REVIEW → (APPROVED | REJECTED) → (COMPENSATED | CLOSED)`.
+  A claim can only reference a booking whose `Job` has a full before/after
+  photo set (JOB-3/JOB-5) — the same photo evidence PRD §16 already mandates
+  as the dispute-prevention mechanism, reused rather than re-invented.
+  `UNDER_REVIEW` is a manager-level recommendation step (mirrors QC/MGR-3's
+  zone-scoped review pattern exactly); final `APPROVED`/`REJECTED` and any
+  `compensationPaise` amount is an **admin-only** action, matching §11.8's
+  "refund approval above Manager's threshold" — a manager can review and
+  recommend, never approve compensation themselves. `COMPENSATED` is reached
+  by crediting the customer's wallet via the existing `WalletRepo.credit`
+  with reason `ADMIN_ADJUSTMENT` (already defined in `WALLET_REASONS`,
+  WAL-1) — no new payment/compensation mechanism is built; this is a
+  documented reuse, not a new payout rail. There is no separate insurance-
+  partner integration (§17's open question) — Phase 3 ships **admin
+  manual claims-handling only**, exactly the fallback §17 itself names.
+- **NPS methodology**: a standard 0–10 "how likely are you to recommend us"
+  question, one response per booking (mirroring `Review`'s existing
+  one-per-booking convention), triggered once per `COMPLETED` booking.
+  Standard NPS scoring: 9–10 promoter, 7–8 passive, 0–6 detractor,
+  `score = %promoters − %detractors`, range −100 to 100. This is a
+  **separate** `NpsResponse` entity from `Review` (RATE-1's 1–5 stars +
+  tags is a service-quality signal; NPS is a loyalty/referral signal — PRD
+  §11.7 lists them as distinct KPIs, "Average service rating" vs "NPS
+  tracking") even though both trigger at the same moment.
+- **Multi-city scheduling**: `DEFAULT_SCHEDULING`
+  (`packages/api/src/scheduling-config.ts`) is a single hardcoded IST
+  constant every date-math call site imports directly — the exact gap that
+  would make "a new city's zone needs no code deploy" (PRD §15) false the
+  moment a second timezone or working-day window is needed. `Zone` gains an
+  optional per-zone override; every call site resolves *a* zone's config
+  through one new helper instead of the constant directly, falling back to
+  `DEFAULT_SCHEDULING` when a zone has no override — so Bengaluru's existing
+  zones need no data migration to keep working exactly as they do today.
+
+---
+
+## 1. Multi-City Scheduling Configuration
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| CITY-1 ⬜ | `Zone` gains an optional `schedulingConfig` (dayStart/dayEnd/utcOffsetMinutes/slotStepMinutes/minLeadTimeMinutes/peakWindows) — a pure `resolveSchedulingConfig(zone)` falls back to `DEFAULT_SCHEDULING` field-by-field when absent (a zone can override just its offset and keep Bengaluru's peak windows, say) | — | types+db+pure fn | a zone with no override behaves byte-identical to today (regression test against every existing `scheduling-config` consumer's current expectations); a zone with a different `utcOffsetMinutes` computes local dates/slots correctly |
+| CITY-2 ⬜ | Every date-math call site (`slots.available`, `manager.dashboard`/`jobBoard`/`routePlan`, `job.ts`'s `localDate`, `booking.createDraft`'s lead-time check) resolves the *booking's own zone's* config instead of importing `DEFAULT_SCHEDULING` directly | CITY-1 | api | a booking in a zone with, say, `utcOffsetMinutes: 210` (IST−2, a hypothetical Gulf timezone) gets slots/local-dates computed in *that* offset, not IST; existing Bengaluru zones (no override) are provably unaffected — full existing test suite stays green with zero test changes needed at those call sites beyond threading the zone through |
+| CITY-3 ⬜ | Admin Portal: zone creation/update form gains the scheduling-config fields (all optional) | CITY-1, ADM-4 | ui | creating a zone with a custom offset and immediately fetching slots for it returns times in that offset — the actual "config-driven, no code deploy" proof, exercised end-to-end through the UI test |
+
+---
+
+## 2. NPS Program
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| NPS-1 ⬜ | `computeNpsScore(responses: {score: 0-10}[]): {promoters, passives, detractors, npsScore}` — pure fn, standard promoter/passive/detractor bucketing and `%promoters − %detractors` formula | — | pure fn (`packages/api` or a new tiny package) | 0 responses → `npsScore: 0` (not `NaN`/`Infinity`); all-promoters → 100; all-detractors → −100; a mixed known set matches the textbook formula by hand-calculation |
+| NPS-2 ⬜ | `NpsResponse` model (one per booking, `score 0-10`, optional comment) + `NpsRepo` (in-memory + Prisma) | NPS-1 | types+db | one response per booking enforced at the repo layer (mirrors `ReviewRepo`'s `getByBooking` uniqueness convention) |
+| NPS-3 ⬜ | `nps.submit` (customer, booking must be COMPLETED, one-time) / `nps.forBooking`; `admin.npsScore({zoneId?, fromIso, toIso})` aggregating via `computeNpsScore` | NPS-2 | api | a second submit attempt on the same booking is `CONFLICT`; `admin.npsScore` with no `zoneId` aggregates city-wide |
+| NPS-4 ⬜ | Customer Portal: an NPS prompt on `/track/[bookingId]` once COMPLETED (mirrors `TipPrompt`/`ReviewForm`'s existing conditional-render pattern exactly, shown once, dismissed once answered); Admin Portal: NPS score display alongside the existing revenue dashboard | NPS-3 | ui | submitting a score makes the prompt disappear on the next poll, same UX contract as `ReviewForm` |
+
+---
+
+## 3. Demand Forecasting
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| FCT-1 ⬜ | `forecastDemand(history: {date: string, bookingCount: number}[], horizonDays: number): {date: string, forecastCount: number}[]` — pure fn, simple moving-average (window configurable, default 7 days) over historical daily booking counts. The contract test locks the *interface*, not the model — a later model swap (e.g. seasonal decomposition) only needs to satisfy the same input/output shape | — | pure fn, new `packages/forecasting-engine` | fewer history points than the window still produces a forecast (average of what exists, documented as a stated simplification for a new zone with a short history); a flat history forecasts the same flat value forward; `horizonDays` days are returned, no more, no fewer |
+| FCT-2 ⬜ | `SchedulingRepo` (or a new lightweight method) supplies real daily booking-count history per zone; `admin.demandForecast({zoneId, horizonDays})` wires it to `forecastDemand` | FCT-1 | api+db | a zone with no booking history yet returns an all-zero forecast, not an error |
+| FCT-3 ⬜ | Admin Portal: forecast table per zone (date → forecast count), alongside the existing revenue/retention sections | FCT-2 | ui | selecting a zone shows its own forecast, re-fetching on zone change |
+
+---
+
+## 4. Dynamic Pricing Refinement
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| PRICE-1 ⬜ | `computeDemandSurcharge(utilizationPct: number, basePriceForSegmentPaise: number): Paise` — pure fn in `@sayyed/pricing-engine`, a stepped multiplier (e.g. 0% extra below 70% zone utilization, scaling up to a capped 25% extra at ≥95% utilization — a documented, defensible schedule, not a PRD-specified one). `PricingSurcharge` gains a `"DEMAND_SURGE"` variant; `calculatePrice` needs **no core logic change** since it already treats every surcharge as an opaque `{code, amountPaise}` — this is additive | GPS-4-adjacent, none blocking | pure fn | 0% and 100% utilization are both defined, finite values (never `NaN`/negative); the surcharge is always ≤ the documented cap; **regression**: every existing Phase 0 pricing-engine test still passes unchanged — `DEMAND_SURGE` is opt-in per request, never implicitly added |
+| PRICE-2 ⬜ | `booking.createDraft` resolves the zone's current-slot utilization (jobs/bookings scheduled ÷ zone `workerCapacity` for that slot window) and passes a `DEMAND_SURGE` surcharge through when utilization crosses the threshold — admin-configurable on/off per zone (reuses `PriceRule`'s existing active-toggle convention, ADM-2) | PRICE-1, CITY-1 | api | a zone with the feature toggled off never sees the surcharge regardless of utilization; a zone at low utilization sees `totalPaise` unchanged from before this ticket (byte-for-byte regression) |
+
+---
+
+## 5. Damage-Claim / Insurance Workflow
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| CLAIM-1 ⬜ | `DamageClaim` model (bookingId, jobId, raisedByCustomerId, description, evidencePhotoIds — reusing existing `PhotoAsset` ids, never re-uploading, status per §0's state machine, managerRecommendation, compensationPaise, timestamps) + `ClaimRepo` (in-memory + Prisma) | JOB-3/JOB-5 (photo evidence must already exist) | types+db | a claim can only be created against a booking whose job has ≥1 before **and** ≥1 after photo on file — enforced at the port/router boundary, not just documented |
+| CLAIM-2 ⬜ | `claim.raise` (customer, owned booking, booking status COMPLETED or later) — creates `OPEN`, references existing photo evidence + an optional new evidence photo + free-text description | CLAIM-1 | api | rejects a booking with no after-photo set yet (`PRECONDITION_FAILED`); one open claim per booking at a time (a second raise while one is still open is `CONFLICT`, mirroring `ReviewRepo`'s one-per-booking pattern) |
+| CLAIM-3 ⬜ | `claim.managerReview` (manager, zone-scoped like QC/MGR-3) — moves `OPEN → UNDER_REVIEW`, records a recommendation (approve/reject + suggested compensation) but cannot itself finalize | CLAIM-2 | api | a manager outside the claim's zone is `FORBIDDEN`; a manager cannot set the claim to `APPROVED`/`REJECTED` directly — only `UNDER_REVIEW` |
+| CLAIM-4 ⬜ | `claim.resolve` (**admin-only**) — sets `APPROVED`/`REJECTED` + final `compensationPaise` (may differ from the manager's recommendation); audit-logged (`claim.resolve`, before/after) per §11.6 | CLAIM-3 | api | a manager token is `FORBIDDEN`; resolving an already-resolved claim is `PRECONDITION_FAILED`; `REJECTED` never carries a `compensationPaise` |
+| CLAIM-5 ⬜ | `claim.compensate` (admin-only, `APPROVED` claims only) — credits the customer's wallet via `WalletRepo.credit` (`reason: "ADMIN_ADJUSTMENT"`, `refId: claim.id`), moves the claim to `COMPENSATED` | CLAIM-4, WAL-1 | api | a claim not yet `APPROVED` cannot be compensated; compensating twice is blocked (idempotent — the second call is `PRECONDITION_FAILED`, not a double credit) |
+| CLAIM-6 ⬜ | Customer Portal: "Report an issue" on a completed booking's tracking page → `claim.raise`; claim status view | CLAIM-2 | ui | the form is only offered once the booking is COMPLETED with photos on file; an already-open claim shows its status instead of a new form |
+| CLAIM-7 ⬜ | Manager Portal: claims review queue (zone-scoped, mirrors `/qc`'s existing shape) → `claim.managerReview` | CLAIM-3 | ui | a claim reviewed by this manager drops off their own queue |
+| CLAIM-8 ⬜ | Admin Portal: claims resolution queue → `claim.resolve` + `claim.compensate`, both in one flow | CLAIM-4, CLAIM-5 | ui | approving with a compensation amount and clicking "Pay" is a single guided flow, not two disconnected buttons a admin could invoke out of order incorrectly |
+
+---
+
+## 6. NFR Hardening & Native App Evaluation
+
+| # | Story | Deps | Layer | Acceptance |
+|---|---|---|---|---|
+| NFR3-1 ⬜ | Extend `lighthouserc.json`'s URL list with every Customer Portal route added since Phase 1 (`/subscription`, `/refer`, `/track/[bookingId]`) — still infra-blocked on an actual run (needs a built portal + Postgres + staging, same gap as NFR-2), but the config itself must be current | NFR-2 | config | `lighthouserc.json`'s URL list matches `apps/customer/app`'s actual route tree, verified by a script/test that fails if a top-level route exists with no corresponding LHCI entry |
+| NFR3-2 ⬜ | Audit which Phase 2 components lack an `expectNoA11yViolations` axe-core test (the Phase 1 NFR-1 convention) — `BookingFlow`'s wallet/subscription controls, `SubscriptionClient`, `ReferClient`, `LiveTrackingMap`, admin console's new sections — and close every gap found | NFR-1 | test-only | every customer-facing component added in Phase 2 has an axe-core pass, matching Phase 1's coverage bar exactly |
+| NFR3-3 ⬜ | Native app ROI evaluation (PRD §15/§3, Flutter addendum) — a written evaluation, not a build: current PWA install/retention metrics (or "not yet measurable, no production traffic" if genuinely true), the ROI criteria from the build prompt's Flutter addendum, and an explicit go/no-go recommendation | — | doc | `NATIVE-APP-ROI-EVALUATION.md` addresses every criterion the addendum names, ends with a stated recommendation (not left open-ended) |
+
+---
+
+## Suggested execution order
+
+Foundational/pure work first, so nothing is blocked waiting on a UI decision:
+
+```
+CITY-1 → CITY-2 → CITY-3
+→ NPS-1 → NPS-2 → NPS-3 → NPS-4
+→ FCT-1 → FCT-2 → FCT-3
+→ PRICE-1 → PRICE-2
+→ CLAIM-1 → CLAIM-2 → CLAIM-3 → CLAIM-4 → CLAIM-5 → CLAIM-6 → CLAIM-7 → CLAIM-8
+→ NFR3-1 → NFR3-2 → NFR3-3
+```
+
+**Phase 3 acceptance criteria (from the build prompt, adapted):** a new
+city's zone can be created and immediately booked correctly with zero code
+deploy; demand forecasting and dynamic pricing are real, tested engines
+(even if simple ones) rather than roadmap placeholders; damage claims have
+a genuine, audited resolution path ending in real wallet compensation, not
+just a support-ticket label; NPS is tracked per PRD §11.7's own KPI list.
